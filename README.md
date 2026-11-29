@@ -1005,6 +1005,7 @@ my-ia-setup/
 │   └── think-router.js              # ccr CUSTOM_ROUTER_PATH: Opus only for explicit extended thinking
 ├── CLAUDE.md                        # Working notes for Claude Code agents.
 ├── INVENTORY.md                     # Snapshot of the live host (hardware, drivers, Xorg, units, ports).
+├── LOCAL-QUALITY.md                 # Program to reach near-cloud quality locally: findings, measurements, plan.
 ├── README.md                        # This file.
 └── .gitignore
 ```
