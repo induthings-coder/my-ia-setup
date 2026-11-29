@@ -4,24 +4,54 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository purpose
 
-This repo holds the deployment documentation (not code) for a hybrid AI server: an Ubuntu 24.04 host (192.168.1.199, Xeon E5-2695 v4 / 64GB RAM / NVIDIA P100 16GB, kernel 7.0) that combines local GGUF models with the Anthropic API, exposed to two client surfaces:
+This repo holds the deployment documentation (not code) for a hybrid AI server: an Ubuntu 26.04 host (192.168.1.199, Xeon E5-2695 v4 / 64GB RAM / NVIDIA RTX 5060 Ti 16GB, kernel 7.0) that combines local GGUF models with the Anthropic API, exposed to two client surfaces:
 
 1. Claude Code on Windows → `ccr` (port 3456) → routed per-category to Anthropic or to a local model.
 2. Open WebUI in the browser (port 3000) → `llama-swap` (port 8001) → local model.
 
 Edits here are documentation changes. There is no build, lint, or test pipeline. Verify changes by re-reading `README.md` and confirming that commands, ports, paths, and config snippets are internally consistent.
 
+## Hardware and OS change (2026-11-28)
+
+The P100 and GT 730 were replaced by one **RTX 5060 Ti 16 GB** (Blackwell, compute capability 12.0) at `03:00.0`, which drives both the desktop and CUDA. It uses the 580.178.04 **open** kernel module with `nvidia-drm modeset=1`, at PCIe Gen3 x8. The host was release-upgraded to **Ubuntu 26.04.1**. As a result:
+
+- The sections below on the two-GPU layout, `fix-gpu.service`, the P100 udev rule, the GT 730 Xorg pin, `prime-select`, and `CUDA arch 60` describe hardware that is gone. `fix-gpu.service` is disabled and the udev rule is removed. Probe `lspci` and `nvidia-smi` before acting on them.
+- `nvidia-persistenced` is still pulled in by `strata.service` and is still worth keeping.
+- The release upgrade moved the static-IP netplan file to `/etc/netplan/01-network-manager-all.yaml.dpkg-backup`, so the host came up on DHCP (`192.168.1.141`) instead of `192.168.1.199`. It was restored on 2026-11-29 (`sudo cp -p` back to `01-network-manager-all.yaml`, `chmod 600`, `sudo netplan apply`). The `.dpkg-backup` copy is still there; check `ip -4 -br addr show enp6s0` after any future release upgrade.
+- The upgrade disabled the CUDA and `nvidia-container-toolkit` apt sources (`/etc/apt/sources.list.d/*.list.disabled`). Installed packages keep working, but they get no updates.
+- Ubuntu 26.04 ships **sudo-rs**, which rejects wildcards in command arguments. The old `llama-server@*.service` lines in `/etc/sudoers.d/ai-stack` broke parsing of the whole alias, so they were removed on 2026-11-29 (source: `~/ai-setup-docs/sudoers.d/ai-stack`). Keep sudoers rules free of `*`, and run `sudo visudo -c` after any change.
+- llama.cpp (classic layout) is still built for `CMAKE_CUDA_ARCHITECTURES=60`. Rebuild it for `120` before relying on `ai-mode classic`.
+
 ## Current layout: Strata trial (since 2026-11-07)
 
 The host is on a trial where one model replaces Gemma, DeepSeek and Qwen 2.5 for local work. The rest of this file still describes the **classic** layout, which remains installed. Switch with `ai-mode strata|classic|status` (`scripts/ai-mode.sh`, linked from `/usr/local/bin/ai-mode`).
 
-- **`strata.service`** starts the Docker container `strata` (image `strata:poc-sm60-vision`): Qwen3.8-Flash-Next IQ3_XXS, `PARALLEL=2`, 64K context, CPU vision reader. Published on `127.0.0.1:8080` and `172.17.0.1:8080`, never on the LAN. The API key is in `~/strata-poc/strata.env`.
-- **The unit replaces llama-swap as the thing that pulls in `nvidia-persistenced`.** Without `Wants=nvidia-persistenced.service`, disabling llama-swap would break CUDA on the next boot. `strata.service` and `llama-swap.service` declare `Conflicts=` because each needs the whole P100.
-- **Image build:** Strata v0.2.11 from source, `CUDA_ARCHITECTURES=60`, CUDA 12.9.1, `BUILD_VISION=1`, plus the unmerged upstream PR #4274 (`"+&r"` in `include/strata/kernels/dp4a.hpp`). The published `cuda12` images are not known to work on Pascal. Build tree: `~/strata-poc/src`.
+- **`strata.service`** starts the Docker container `strata` (image `strata:sm120-vision` since 2026-11-29; the old container is kept as `strata-sm60`): Qwen3.8-Flash-Next IQ3_XXS, `PARALLEL=2`, 64K context, CPU vision reader. Published on `127.0.0.1:8080` and `172.17.0.1:8080`, never on the LAN. The API key is in `~/strata-poc/strata.env`.
+- **The unit replaces llama-swap as the thing that pulls in `nvidia-persistenced`.** Without `Wants=nvidia-persistenced.service`, disabling llama-swap would break CUDA on the next boot. `strata.service` and `llama-swap.service` declare `Conflicts=` because each needs the whole GPU.
+- **Image build:** Strata v0.2.11 from source in `~/strata-poc/src`:
+
+  ```bash
+  docker build -t strata:sm120-vision \
+    --build-arg CUDA_IMAGE=nvidia/cuda:13.0.0-devel-ubuntu24.04 \
+    --build-arg CUDA_ARCHITECTURES=120 --build-arg BUILD_VISION=1 \
+    --build-arg STRATA_COMMIT=$(git rev-parse HEAD) --build-arg STRATA_VERSION=0.2.11 .
+  ```
+
+  `STRATA_COMMIT` is required: the source tree has no `.git` inside the build context, and the packaging step fails without it. On 2026-11-29 `archive.ubuntu.com` and `security.ubuntu.com` timed out, so the build also needed `--add-host` for both names pointing at `es.archive.ubuntu.com`. The PR #4274 patch in `dp4a.hpp` is still in the tree but only matters for sm_60 builds. The old `strata:poc-sm60-vision` image also runs on the 5060 Ti through PTX JIT, but more slowly (see below).
+- **Container recipe** (from `~/strata-poc/bench/drive_family.sh`): `docker create --name strata --gpus all -p 127.0.0.1:8080:8080 -p 172.17.0.1:8080:8080 --ulimit memlock=-1:-1 --shm-size 2g --stop-timeout 120 -v ~/strata-poc/data:/data -v ~/strata-poc/models/IQ3_XXS:/models:ro --env-file ~/strata-poc/strata.env -e FAMILY=qwen -e MODEL=IQ3_XXS -e MODEL_PATH=/models -e CONTEXT=64k -e PARALLEL=2 -e VISION=cpu -e TUNE=skip strata:sm120-vision`.
 - **ccr** keeps `config.json.strata` and `config.json.classic`. In Strata mode the `local` provider, including the haiku-tier ids, points at Strata.
 - **Open WebUI** reaches Strata at `http://172.17.0.1:8080/v1`. Inside its container `localhost:8080` is Open WebUI itself, so a 200 there proves nothing.
 
-### Measured results (2026-11-07, one run per case, `~/strata-poc/bench`)
+### RTX 5060 Ti (2026-11-29, `PARALLEL=2`, one request at a time)
+
+| Image | Decode, 400 tokens | Prefill, 17 K-token prompt | Model load |
+| --- | --- | --- | --- |
+| `strata:poc-sm60-vision` (PTX JIT) | 34 t/s | not measured | ~255 s |
+| `strata:sm120-vision` (native) | 40-43 t/s | 1102 t/s (P100: 306-341) | ~120 s |
+
+Peak use is 15.3 GB VRAM. The agent and quality benchmarks below were measured on the P100 and have not been rerun.
+
+### Measured results on the P100 (2026-11-07, one run per case, `~/strata-poc/bench`)
 
 | | Qwen3.8 + Strata | Sonnet 4.6 | Qwen 2.5 7B |
 | --- | --- | --- | --- |

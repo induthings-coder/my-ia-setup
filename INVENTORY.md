@@ -1,3 +1,5 @@
+> **Superseded in part, 2026-11-29.** The P100 and GT 730 are gone: one MSI GeForce RTX 5060 Ti 16 GB (`10de:2d04`, Blackwell, compute capability 12.0) at PCI `03:00.0` drives both the desktop and CUDA, on the 580.178.04 **open** kernel module (`linux-modules-nvidia-580-server-open`) with `nvidia-drm modeset=1`. The link runs at PCIe Gen3 x8, the most this board gives the card (~6.9 GB/s host to device measured). The OS is **Ubuntu 26.04.1 LTS** (release upgrade on 2026-11-28), kernel 7.0.0-44. `fix-gpu.service` is disabled and `99-hide-p100-from-desktop.rules` is removed, so the NVIDIA driver layout, Xorg and GDM sections below describe the old hardware. The release upgrade moved the static-IP netplan file to `/etc/netplan/01-network-manager-all.yaml.dpkg-backup`, and the host fell back to DHCP (`192.168.1.141`) until that file was restored. It also disabled the CUDA and `nvidia-container-toolkit` apt sources (`*.list.disabled`). Strata runs the image `strata:sm120-vision`.
+
 > **Snapshot from 2026-05-04; superseded in part.** As of 2026-11-07: 64 GB RAM (4x16 GB), kernel 7.0.0-42, NVIDIA 580.178.04 (`-server` packages), Open WebUI 0.13.0 on the Docker bridge with the volume `open-webui-data`, and the Strata trial described in `CLAUDE.md`. The boot entry `Ubuntu` carries CPU isolation for `vision-ad` (`isolcpus` on 12-17 and 30-35), and `Ubuntu AI (no CPU isolation)` in `/etc/grub.d/40_custom` does not. `ai-backup` does not include model weights, contrary to the recovery notes below.
 
 # System inventory — IA-SERVER (192.168.1.199)
@@ -19,8 +21,7 @@ If you change the host, refresh this file. Drift is the enemy.
 | CPU               | Intel Xeon E5-2695 v4 @ 2.10 GHz (1 socket × 18 cores × 2 threads = 36 logical CPUs) |
 | RAM               | 48 GB (49 218 600 kB) + 8 GB swap (`/swap.img`) |
 | Boot disk         | Kingston KC2500 1 TB NVMe (`nvme0n1`) |
-| GPU 0 (compute)   | Tesla P100 PCIe 16 GB at PCI `03:00.0`, vendor:device `10de:15f8`, VBIOS 86.00.4D.00.01, compute capability 6.0, driver `nvidia` 535.288.01 |
-| GPU 1 (display)   | GeForce GT 730 (GK208B Kepler) at PCI `04:00.0`, vendor:device `10de:1287`, MSI variant, driver `nouveau` |
+| GPU               | MSI GeForce RTX 5060 Ti 16 GB at PCI `03:00.0`, vendor:device `10de:2d04`, compute capability 12.0, driver `nvidia` 580.178.04 (open module), PCIe Gen3 x8; display and CUDA (since 2026-11-28; previously Tesla P100 for compute + GT 730 for display) |
 | NIC               | Realtek RTL8111/8168 (`enp6s0`, `r8169`), gigabit |
 | Static IP         | `192.168.1.199/24`, gateway `192.168.1.1` |
 | Secure Boot       | disabled (Setup Mode) |
