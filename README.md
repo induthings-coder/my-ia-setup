@@ -467,7 +467,7 @@ which never escalates to Opus by itself:
   `CLAUDE_CODE_MAX_CONTEXT_TOKENS`.
 - On the server: `scripts/claude-local.sh`. It talks to ccr on
   `127.0.0.1:3456` with the router APIKEY read from `config.json`, and also
-  sends subagents (`CLAUDE_CODE_SUBAGENT_MODEL`) to the local model.
+  sends subagents (`CLAUDE_CODE_SUBAGENT_MODEL`) to the local model when `ALLOW_AGENTS=1` turns them on.
   Tested end to end on 2026-11-29 with Claude Code 2.1.332: every request
   reached `qwen3.8-flash-next-iq3_xxs`, and tool calls worked.
 
@@ -482,6 +482,29 @@ Claude Code requests `max_tokens: 32000` and reserves that much of the
 window for the reply. With a 64K window that made auto-compact fire at
 32-42 K tokens, every few minutes, and each compaction took 3-4 minutes
 on the local model.
+
+**Never use auto permission mode in a local session.** Auto mode runs a
+safety classifier before each action. It always asks for `claude-sonnet-5`
+with a `thinking` field (set to `disabled`), whatever the session's model
+is, and ccr's `think` rule sends any request with that field to Opus 4.7.
+On 2026-11-29 a "local" session in auto mode billed about 4.4 M Opus input
+tokens this way, through 95 classifier calls, until the account ran out of
+credit. Both launchers therefore start Claude Code with
+`--permission-mode acceptEdits` (`PERMISSION_MODE=` / `-PermissionMode`
+choose another mode; `auto` is refused). If you go local with
+`/model local,...`, switch auto mode off first (Shift+Tab).
+
+The launchers also start Claude Code with `--disallowedTools Agent`, so a
+local session cannot start subagents (`ALLOW_AGENTS=1` / `-AllowAgents`
+turn them back on). With Strata at `PARALLEL=1`, parallel subagents queue
+behind each other. Requests that wait more than 300 s for response headers
+fail in ccr with `Headers Timeout Error`, and Claude Code retries them from
+scratch. On 2026-11-29 four subagents ran for six hours this way without a
+report, and the main thread never produced its answer.
+
+Qwen3.8 sometimes ends a turn by announcing an action ("I'll write the page
+now") without calling a tool. Claude Code treats that as finished. Reply
+"continue" to resume.
 
 A good split is to plan with Sonnet or Opus, switch to local for the long
 implement-and-test loop, and switch back to review. Each switch loses the

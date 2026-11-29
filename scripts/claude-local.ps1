@@ -13,6 +13,14 @@
     before Strata rejects the request.
   - CLAUDE_CODE_MAX_OUTPUT_TOKENS: otherwise Claude Code asks for max_tokens=32000 and
     reserves that much of the window for the reply, so it compacts far too early.
+  - --permission-mode acceptEdits: overrides "defaultMode": "auto" in settings.json. Auto mode
+    runs a safety classifier before each action; it always asks for claude-sonnet-5 with a
+    "thinking" field, so ccr's think rule sends it to Opus 4.7 (billed). On 2026-11-29 that
+    billed ~4.4M Opus input tokens in a "local" session. Do not switch to auto mode
+    (Shift+Tab) inside a local session.
+  - --disallowedTools Agent: no subagents. With Strata at PARALLEL=1, parallel subagents queue
+    behind each other, hit ccr's 300 s headers timeout and retry from scratch; on 2026-11-29
+    four of them ran for 6 h without a report and starved the main thread. -AllowAgents lifts it.
 
   Switch back inside the session with:  /model claude-sonnet-4-6
   Go local from a normal session with:  /model local,qwen3.8-flash-next-iq3_xxs
@@ -26,6 +34,10 @@ param(
   # Must match CONTEXT of the strata container (128k = 131072).
   [int]$Context    = 131072,
   [int]$MaxOutput  = 8192,
+  # Never "auto": see above.
+  [ValidateSet("acceptEdits", "manual", "plan", "dontAsk")]
+  [string]$PermissionMode = "acceptEdits",
+  [switch]$AllowAgents,
   [Parameter(ValueFromRemainingArguments = $true)] [string[]]$ClaudeArgs
 )
 
@@ -38,4 +50,7 @@ $settingsFile = Join-Path $env:TEMP "claude-local-settings.json"
   }
 } | ConvertTo-Json -Compress | Set-Content -Encoding ascii $settingsFile
 
-& claude --model $Model --settings $settingsFile @ClaudeArgs
+$noAgents = if ($AllowAgents) { @() } else { @("--disallowedTools", "Agent") }
+
+# The variadic --disallowedTools goes before another option so it cannot swallow a prompt.
+& claude --model $Model @noAgents --permission-mode $PermissionMode --settings $settingsFile @ClaudeArgs
