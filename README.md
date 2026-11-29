@@ -439,16 +439,61 @@ The matrix below is what the installer writes to `config.json`.
 | `think`        | `anthropic,claude-opus-4-7`   | Extended-thinking requests                     |
 | `longContext`  | `anthropic,claude-opus-4-7`   | Total tokens > `longContextThreshold` (60000)  |
 
-The `local` provider's `models` list also claims the haiku ids
-(`claude-3-5-haiku-20241022`, `claude-haiku-4-5`,
-`claude-haiku-4-5-20251001`), so any haiku-tagged request from CC (the
-default model selection, the subagent model, etc.) is automatically routed
-to the local Qwen 7B.
+ccr 2.0.0 checks the rules in this order (read from its `dist/cli.js`):
+
+1. **`provider,model` ids** (with a comma) go straight to that provider and
+   skip every rule below, including `longContext` and `think`.
+2. `longContext`, when the request is over `longContextThreshold`.
+3. A `<CCR-SUBAGENT-MODEL>` tag in the subagent's system prompt.
+4. `background`, for any model id that contains both `claude` and `haiku`.
+   That is why haiku-tier requests (title generation, summaries, subagents
+   with a haiku model) land on the local model. The haiku ids listed in the
+   `local` provider's `models` do not cause this.
+5. `webSearch`, then `think` for any request with a `thinking` field.
+6. `default`.
+
+A bare local id such as `qwen3.8-flash-next-iq3_xxs`, without the
+`local,` prefix, matches none of these and goes to `default` (Sonnet).
+
+### Local-only Claude Code sessions
+
+To run a whole session on the local model, use the `provider,model` form,
+which never escalates to Opus by itself:
+
+- From a normal session: `/model local,qwen3.8-flash-next-iq3_xxs`, and
+  `/model claude-sonnet-4-6` to go back.
+- Windows launcher: `scripts/claude-local.ps1`. It keeps your
+  `settings.json`, starts `claude --model local,...` and sets
+  `CLAUDE_CODE_MAX_CONTEXT_TOKENS`.
+- On the server: `scripts/claude-local.sh`. It talks to ccr on
+  `127.0.0.1:3456` with the router APIKEY read from `config.json`, and also
+  sends subagents (`CLAUDE_CODE_SUBAGENT_MODEL`) to the local model.
+  Tested end to end on 2026-11-29 with Claude Code 2.1.332: every request
+  reached `qwen3.8-flash-next-iq3_xxs`, and tool calls worked.
+
+Claude Code does not know the local model's window and would assume a
+much larger one, so it would compact too late and Strata would reject the
+request. `CLAUDE_CODE_MAX_CONTEXT_TOKENS` must equal the container's
+`CONTEXT` (64k = `65536`, 128k = `131072`; production is 128k since
+2026-11-29). Claude Code's own system prompt and tools take ~28 K tokens.
+
+Both launchers also set `CLAUDE_CODE_MAX_OUTPUT_TOKENS=8192`. Without it
+Claude Code requests `max_tokens: 32000` and reserves that much of the
+window for the reply. With a 64K window that made auto-compact fire at
+32-42 K tokens, every few minutes, and each compaction took 3-4 minutes
+on the local model.
+
+A good split is to plan with Sonnet or Opus, switch to local for the long
+implement-and-test loop, and switch back to review. Each switch loses the
+prompt cache on both sides, so switch rarely.
 
 ### Cost knobs
 
+- **Per session**: see "Local-only Claude Code sessions" above. Nothing in
+  ccr changes.
 - **Make most things free**: change `default` to `local,qwen2.5-coder-7b`
-  and drop `longContextThreshold` to ~30000. Lower quality, near-zero API
+  and drop `longContextThreshold` to ~30000. Requests over the threshold
+  still go to `longContext` (Opus), so this can cost more on long tasks. Lower quality, near-zero API
   spend. Latency depends entirely on the prefill cost of CC's ~28 K-token
   system prompt; with `--cache-reuse` and the attribution-header flag set,
   steady-state is acceptable.

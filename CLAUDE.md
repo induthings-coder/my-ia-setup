@@ -26,7 +26,7 @@ The P100 and GT 730 were replaced by one **RTX 5060 Ti 16 GB** (Blackwell, compu
 
 The host is on a trial where one model replaces Gemma, DeepSeek and Qwen 2.5 for local work. The rest of this file still describes the **classic** layout, which remains installed. Switch with `ai-mode strata|classic|status` (`scripts/ai-mode.sh`, linked from `/usr/local/bin/ai-mode`).
 
-- **`strata.service`** starts the Docker container `strata` (image `strata:sm120-vision` since 2026-11-29; the old container is kept as `strata-sm60`): Qwen3.8-Flash-Next IQ3_XXS, `PARALLEL=2`, 64K context, CPU vision reader. Published on `127.0.0.1:8080` and `172.17.0.1:8080`, never on the LAN. The API key is in `~/strata-poc/strata.env`.
+- **`strata.service`** starts the Docker container `strata` (image `strata:sm120-vision` since 2026-11-29; the old container is kept as `strata-sm60`): Qwen3.8-Flash-Next IQ3_XXS, `PARALLEL=1`, 128K context (since 2026-11-29; the previous 64K / `PARALLEL=2` container is kept stopped as `strata-64k`), CPU vision reader. Published on `127.0.0.1:8080` and `172.17.0.1:8080`, never on the LAN. The API key is in `~/strata-poc/strata.env`.
 - **The unit replaces llama-swap as the thing that pulls in `nvidia-persistenced`.** Without `Wants=nvidia-persistenced.service`, disabling llama-swap would break CUDA on the next boot. `strata.service` and `llama-swap.service` declare `Conflicts=` because each needs the whole GPU.
 - **Image build:** Strata v0.2.11 from source in `~/strata-poc/src`:
 
@@ -38,7 +38,7 @@ The host is on a trial where one model replaces Gemma, DeepSeek and Qwen 2.5 for
   ```
 
   `STRATA_COMMIT` is required: the source tree has no `.git` inside the build context, and the packaging step fails without it. On 2026-11-29 `archive.ubuntu.com` and `security.ubuntu.com` timed out, so the build also needed `--add-host` for both names pointing at `es.archive.ubuntu.com`. The PR #4274 patch in `dp4a.hpp` is still in the tree but only matters for sm_60 builds. The old `strata:poc-sm60-vision` image also runs on the 5060 Ti through PTX JIT, but more slowly (see below).
-- **Container recipe** (from `~/strata-poc/bench/drive_family.sh`): `docker create --name strata --gpus all -p 127.0.0.1:8080:8080 -p 172.17.0.1:8080:8080 --ulimit memlock=-1:-1 --shm-size 2g --stop-timeout 120 -v ~/strata-poc/data:/data -v ~/strata-poc/models/IQ3_XXS:/models:ro --env-file ~/strata-poc/strata.env -e FAMILY=qwen -e MODEL=IQ3_XXS -e MODEL_PATH=/models -e CONTEXT=64k -e PARALLEL=2 -e VISION=cpu -e TUNE=skip strata:sm120-vision`.
+- **Container recipe** (from `~/strata-poc/bench/drive_family.sh`): `docker create --name strata --gpus all -p 127.0.0.1:8080:8080 -p 172.17.0.1:8080:8080 --ulimit memlock=-1:-1 --shm-size 2g --stop-timeout 120 -v ~/strata-poc/data:/data -v ~/strata-poc/models/IQ3_XXS:/models:ro --env-file ~/strata-poc/strata.env -e FAMILY=qwen -e MODEL=IQ3_XXS -e MODEL_PATH=/models -e CONTEXT=128k -e PARALLEL=1 -e VISION=cpu -e TUNE=skip strata:sm120-vision`.
 - **ccr** keeps `config.json.strata` and `config.json.classic`. In Strata mode the `local` provider, including the haiku-tier ids, points at Strata.
 - **Open WebUI** reaches Strata at `http://172.17.0.1:8080/v1`. Inside its container `localhost:8080` is Open WebUI itself, so a 200 there proves nothing.
 
@@ -50,6 +50,25 @@ The host is on a trial where one model replaces Gemma, DeepSeek and Qwen 2.5 for
 | `strata:sm120-vision` (native) | 40-43 t/s | 1102 t/s (P100: 306-341) | ~120 s |
 
 Peak use is 15.3 GB VRAM. The agent and quality benchmarks below were measured on the P100 and have not been rerun.
+
+**128K context test (2026-11-29, temporary container with preset `ctxtest`, 120 K-token prompt, no prompt cache).** Production moved to the 128k / 1 row on 2026-11-29:
+
+| `CONTEXT` / `PARALLEL` | Load | Prefill 120 K | Decode, 400 tokens | VRAM | RAM available |
+| --- | --- | --- | --- | --- | --- |
+| 128k / 2 | 81 s | 108 s (~1110 t/s) | 38.9 t/s | 15.4 GB | 7 GB |
+| 128k / 1 | 66 s | 77 s (~1555 t/s) | 58.7 t/s | 15.3 GB | 10 GB |
+
+Both fit. **Production is 128k / `PARALLEL=1` since 2026-11-29**, so Open WebUI chats wait behind agent turns. The launchers default to `CONTEXT=131072` / `-Context 131072`. To go back: `docker stop strata`, swap names with `strata-64k`, `sudo systemctl restart strata`, and run the launchers with `CONTEXT=65536`. `strata.service` is `RemainAfterExit=yes`, so `systemctl start` is a no-op while it is already active: stop the running container before renaming or recreating it. To repeat the test: `scripts/strata-ctx-test.sh <context> <parallel> <prompt_tokens>`, with `strata.service` stopped first. It runs the container recipe below plus `-e PRESET=ctxtest`, so the saved `docker` preset is not touched. Results are in `~/strata-poc/bench/ctxtest/`.
+
+### Local-only Claude Code sessions (2026-11-29)
+
+- **ccr routing order** (ccr 2.0.0, from `dist/cli.js`): a `provider,model` id goes straight to that provider and skips everything else. Then `longContext` (> threshold), the `<CCR-SUBAGENT-MODEL>` tag, `background` for any id containing `claude` and `haiku`, `webSearch`, `think` (any `thinking` field), and `default`. A bare `qwen3.8-flash-next-iq3_xxs` goes to `default` (Sonnet). Haiku ids reach the local model through the `background` rule, not through the `local` provider's `models` list.
+- **Use `local,qwen3.8-flash-next-iq3_xxs`** for a whole local session: `/model local,qwen3.8-flash-next-iq3_xxs`, or the launchers `scripts/claude-local.sh` (server: ccr on `127.0.0.1:3456`, router APIKEY read from `config.json`, subagents also local) and `scripts/claude-local.ps1` (Windows, on top of `settings.json`; not yet tested on Windows).
+- **`CLAUDE_CODE_MAX_CONTEXT_TOKENS` must equal Strata's `CONTEXT`.** Claude Code 2.1.332 flags `local,...` as `unrecognized_model` and would otherwise assume a larger window and compact too late.
+- **Cap the output reserve with `CLAUDE_CODE_MAX_OUTPUT_TOKENS`** (launchers: `8192`). Without it Claude Code sends `max_tokens: 32000` and keeps that much of the window free, so in the 64K sessions of 2026-11-29 auto-compact fired at 32-42 K tokens, every ~4-5 min, and each compaction took 155-270 s. `CLAUDE_CODE_AUTO_COMPACT_WINDOW` also exists. `DISABLE_MICROCOMPACT` no longer appears in the 2.1.332 binary, so it is a stale setting.
+- The server's own Claude Code sessions talk to Anthropic directly with `ANTHROPIC_API_KEY`, not through ccr. `/model` cannot move such a session to the local model; start a new one with `scripts/claude-local.sh`.
+- Verified: a `claude -p` run through the launcher read a file with `Read` and answered correctly in 31 s. Every request in the ccr log was `qwen3.8-flash-next-iq3_xxs`.
+- Strata itself also serves an Anthropic-compatible API at `http://127.0.0.1:8080` (no `/v1`), so ccr can be bypassed if needed.
 
 ### Measured results on the P100 (2026-11-07, one run per case, `~/strata-poc/bench`)
 
@@ -64,7 +83,7 @@ With a chat every 45 s during an agent run, chat first-token latency is 18 s med
 
 - **Qwen 2.5 7B cannot use tools here.** It writes calls as plain text, so `tool_calls` stays empty. As a Claude Code subagent it made no tool calls and once invented file contents that the parent repeated as fact. It is suitable only for tool-free calls.
 - **Qwen3.8 subagents may return an empty final report.** They read files correctly, but the report was empty in 2/2 runs through ccr and 1/2 direct, so the cause is not ccr.
-- **ccr's `think` route sends any request with a `thinking` field to Opus 4.7**, even when it names `claude-sonnet-4-6`. If Claude Code enables thinking, those turns bill as Opus.
+- **ccr's `think` route sends any request with a `thinking` field to Opus 4.7**, even when it names `claude-sonnet-4-6`. If Claude Code enables thinking, those turns bill as Opus. A `provider,model` id (e.g. `anthropic,claude-sonnet-4-6`) skips this rule.
 - **Desktop crashes:** nouveau kills gnome-shell's channel (`CTXSW_TIMEOUT`). Software rendering (`AccelMethod none` plus `LIBGL_ALWAYS_SOFTWARE=1`) left the login screen unresponsive and was reverted. Do not add an Xorg `OutputClass` without a `Driver`: it makes Xorg fail with `no screens found`.
 
 ## Architecture (the big picture)
@@ -184,7 +203,7 @@ Both `ANTHROPIC_SMALL_FAST_MODEL` and `CLAUDE_CODE_SUBAGENT_MODEL` point at `cla
 
 - `CLAUDE_CODE_SUBAGENT_MODEL` set to a haiku-tier id sends subagents to whatever `local` serves. In the classic layout that is Qwen 2.5 7B, which cannot use tools and can invent results (see Known problems). The configuration above predates this finding and is not a recommendation.
 
-- A top-level `"model": "claude-haiku-4-5"` (or any haiku-tier id) sends every conversation turn through the local Qwen 7B because of the same provider claim. That destroys the Sonnet/Opus balance — only set `model` if you truly want all turns local.
+- A top-level `"model": "claude-haiku-4-5"` (or any haiku-tier id) sends every conversation turn through the local model, because ccr's `background` rule catches every id containing `claude` and `haiku`. That destroys the Sonnet/Opus balance — only set `model` if you truly want all turns local.
 - `"DISABLE_PROMPT_CACHING": "1"` looks like a cost-saver but is the opposite: it removes Anthropic's ~90% prefix-cache discount, so every Sonnet/Opus turn pays full input cost. Leave prompt caching enabled.
 - `ANTHROPIC_DEFAULT_HAIKU_MODEL` is **not** a Claude Code variable — `ANTHROPIC_SMALL_FAST_MODEL` is the real name. Setting the wrong one is a silent no-op.
 - An `API_TIMEOUT_MS` ≤ 120 s will time out long Opus + thinking + tool-use turns, which are the ones it is most worth waiting for. Match the server-side `API_TIMEOUT_MS` in `~/.claude-code-router/config.json` (600 s).
