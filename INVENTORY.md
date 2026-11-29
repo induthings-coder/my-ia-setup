@@ -333,6 +333,8 @@ Highlights (secrets redacted):
   `think→anthropic,claude-opus-4-7`,
   `longContext→anthropic,claude-opus-4-7` (threshold 60 000 tokens)
 - Custom transformer: `~/.claude-code-router/plugins/strip-billing-header.js`
+- `CUSTOM_ROUTER_PATH` (since 2026-11-29): `~/.claude-code-router/plugins/think-router.js`,
+  also set in `config.json.strata` and `config.json.classic`
 
 The `local` provider also claims the haiku model IDs
 (`claude-3-5-haiku-20241022`, `claude-haiku-4-5`,

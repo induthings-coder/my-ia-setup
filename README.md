@@ -384,7 +384,7 @@ Expected behaviour for a few common interactions:
 | -------------------------------------- | ---------------- | ----------------------------- | ---------- |
 | Normal chat / code edits               | `default`        | Sonnet 4.6 (Anthropic)        | yes        |
 | Auto-compaction of conversation        | `background`     | Qwen2.5-Coder-7B (local, GPU) | no         |
-| Extended thinking (`think harder`)     | `think`          | Opus 4.7 (Anthropic)          | yes (more) |
+| Explicit extended thinking (effort `xhigh`/`max`, or `thinking.type: enabled`) | `think` | Opus 4.7 (Anthropic) | yes (more) |
 | Single message > `longContextThreshold` | `longContext`    | Opus 4.7 (Anthropic)          | yes        |
 | Subagent without explicit model        | `background`     | Qwen2.5-Coder-7B (local, GPU) | no         |
 
@@ -452,6 +452,27 @@ ccr 2.0.0 checks the rules in this order (read from its `dist/cli.js`):
 5. `webSearch`, then `think` for any request with a `thinking` field.
 6. `default`.
 
+Rule 5 is too broad. Claude Code 2.1.332 sends `thinking: {"type":
+"adaptive"}` with `output_config.effort: "high"` on every normal turn, and
+its auto-mode classifier sends `thinking: {"type": "disabled"}`, so the
+built-in rule alone would send all of them to Opus. ccr calls a
+`CUSTOM_ROUTER_PATH` module before these rules, and this repo ships one:
+`plugins/think-router.js`, installed at
+`~/.claude-code-router/plugins/think-router.js`. It applies this policy:
+
+| `thinking` / `output_config.effort` | Route |
+| --- | --- |
+| absent | built-in rules, unchanged |
+| `disabled` | field dropped, then built-in rules (so `default` or `background`) |
+| `adaptive` at `high` or no effort | `default` (Sonnet), keeping the field; longContext, subagent tag, haiku and webSearch still win |
+| `enabled` (budget), or effort `xhigh` / `max` | built-in rules, so `think` (Opus) |
+
+To install it on another host, copy the file and set
+`"CUSTOM_ROUTER_PATH": "/home/<user>/.claude-code-router/plugins/think-router.js"`
+in `config.json` (and in `config.json.strata` / `.classic` if you use
+`ai-mode`), then `sudo systemctl restart ccr`. ccr logs each decision as
+`think-router: ...`.
+
 A bare local id such as `qwen3.8-flash-next-iq3_xxs`, without the
 `local,` prefix, matches none of these and goes to `default` (Sonnet).
 
@@ -486,10 +507,11 @@ on the local model.
 **Never use auto permission mode in a local session.** Auto mode runs a
 safety classifier before each action. It always asks for `claude-sonnet-5`
 with a `thinking` field (set to `disabled`), whatever the session's model
-is, and ccr's `think` rule sends any request with that field to Opus 4.7.
-On 2026-11-29 a "local" session in auto mode billed about 4.4 M Opus input
-tokens this way, through 95 classifier calls, until the account ran out of
-credit. Both launchers therefore start Claude Code with
+is, and ccr's built-in `think` rule sent any request with that field to
+Opus 4.7. On 2026-11-29 a "local" session in auto mode billed about 4.4 M
+Opus input tokens this way, through 95 classifier calls, until the account
+ran out of credit. `think-router.js` now sends these calls to Sonnet 4.6,
+but they are still billed. Both launchers therefore start Claude Code with
 `--permission-mode acceptEdits` (`PERMISSION_MODE=` / `-PermissionMode`
 choose another mode; `auto` is refused). If you go local with
 `/model local,...`, switch auto mode off first (Shift+Tab).
@@ -520,8 +542,10 @@ prompt cache on both sides, so switch rarely.
   spend. Latency depends entirely on the prefill cost of CC's ~28 K-token
   system prompt; with `--cache-reuse` and the attribution-header flag set,
   steady-state is acceptable.
-- **Custom router**: point `CUSTOM_ROUTER_PATH` at a JS module that inspects
-  the request and decides per-prompt. Best cost/quality ratio.
+- **Custom router**: `CUSTOM_ROUTER_PATH` points at a JS module that inspects
+  the request and decides per-prompt. `plugins/think-router.js` already
+  uses it for the `think` rule (see the routing section); extend that file
+  rather than adding a second router, since ccr loads only one.
 
 ### Custom transformers
 
@@ -977,7 +1001,8 @@ The script keeps the last 14 backups and prunes older ones.
 my-ia-setup/
 ├── my-ia-setup-install.sh           # The base installer. ~900 lines, idempotent.
 ├── plugins/
-│   └── strip-billing-header.js      # ccr transformer (cached fallback for the billing header bug)
+│   ├── strip-billing-header.js      # ccr transformer (cached fallback for the billing header bug)
+│   └── think-router.js              # ccr CUSTOM_ROUTER_PATH: Opus only for explicit extended thinking
 ├── CLAUDE.md                        # Working notes for Claude Code agents.
 ├── INVENTORY.md                     # Snapshot of the live host (hardware, drivers, Xorg, units, ports).
 ├── README.md                        # This file.
