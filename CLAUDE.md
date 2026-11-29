@@ -49,7 +49,7 @@ The host is on a trial where one model replaces Gemma, DeepSeek and Qwen 2.5 for
 | `strata:poc-sm60-vision` (PTX JIT) | 34 t/s | not measured | ~255 s |
 | `strata:sm120-vision` (native) | 40-43 t/s | 1102 t/s (P100: 306-341) | ~120 s |
 
-Peak use is 15.3 GB VRAM. The agent and quality benchmarks below were measured on the P100 and have not been rerun.
+Peak use is 15.3 GB VRAM. The Qwen3.8 agent benchmark was rerun on the 5060 Ti on 2026-11-29 (see "Agent benchmark on the RTX 5060 Ti" below); the chat-latency and throughput numbers are still from the P100.
 
 **128K context test (2026-11-29, temporary container with preset `ctxtest`, 120 K-token prompt, no prompt cache).** Production moved to the 128k / 1 row on 2026-11-29:
 
@@ -78,6 +78,22 @@ Both fit. **Production is 128k / `PARALLEL=1` since 2026-11-29**, so Open WebUI 
 | Hard task, hidden tests | 21/22 in 982 s | 21/22 in 456 s | 5/22, no tool calls |
 
 With a chat every 45 s during an agent run, chat first-token latency is 18 s median and 97 s worst at `PARALLEL=1`, and 2 s and 17 s at `PARALLEL=2`. Agent throughput is 35 t/s alone, 26 at `PARALLEL=1`, 19 at `PARALLEL=2`. Peak use is 15.8 GB VRAM with 9.6 GB RAM left available.
+
+### Agent benchmark on the RTX 5060 Ti (2026-11-29)
+
+Same harness (`~/strata-poc/bench/run.sh strata <task>`: Claude Code 2.1.332 straight to Strata on `:8080`, no ccr, `--permission-mode default`), production container (128k / `PARALLEL=1`, `strata:sm120-vision`). Sonnet was not rerun because the Anthropic key is disabled.
+
+| | P100 (2026-11-07) | RTX 5060 Ti (2026-11-29) |
+| --- | --- | --- |
+| Easy task, hidden tests | 7/7 in 577 s | 7/7 in 258 s (24 tool calls) |
+| Hard task, hidden tests | 21/22 in 982 s | Try 1: stopped after 19 s, no tool call. Try 2: 21/22 in 1008 s (48 tool calls) |
+
+- Same capability as on the P100. The hard task fails the same hidden test as before (`test_s3_expired_lease_rejected_before_redelivery`); its own 37 tests pass.
+- The faster card halves the short task but not the long one: over 48 tool calls the context grows every step and the single slot serves one request at a time.
+- Hard try 1 is the announce-and-stop defect: one turn, "I'll start by reading ISSUE.md and exploring the repo structure.", `stop_reason: end_turn` after 30 tokens. It hit 1 of 3 runs here.
+- The opposite failure also shows up: on 2026-11-29 the same model, asked through `claude-local.sh -p` for a vision-ad architecture diagram, had a good file after ~17 min, then kept verifying and editing until the 45-min `timeout` killed it (159 tool calls). Use Esc interactively, or `--max-turns` with `-p`.
+- Results: `~/strata-poc/bench/runs/5060-2026-11-29/` (including `hard-try1-stopped/`); the P100 originals are in `runs/p100-2026-11-07/`, because `run.sh` overwrites `runs/strata-<task>*`.
+- Conclusion: keep the model. A replacement has to beat these numbers on this harness, and none of the GGUFs in `~/.models` can: the Qwen 2.5 models cannot call tools, and `Qwen3.6-27B-UD-Q3_K_XL` (14.5 GB) leaves ~1.5 GB of VRAM for KV cache, too little for Claude Code's ~28 K-token system prompt.
 
 ### Known problems
 
