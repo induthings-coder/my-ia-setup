@@ -205,20 +205,133 @@ orchestrator internals, cold-path chain and the OPC UA tag table) and passes eve
 but its layout is rougher and it only got there because Opus decomposed the task. Local is now
 "usable with a planner"; it is not yet "Opus-like on its own".
 
-## Download state (stopped by the user at 22:15, resume tomorrow)
+## Download state (updated 2026-12-13)
 
-`~/strata-poc/models/download-candidates.sh` (log: `download-candidates.log` next to it) downloads,
-verifies SHA-256 against the Hugging Face LFS oid, and lays out:
+- `~/strata-poc/models/ISTA-CODER-IQ1_M/`: complete and verified (part 1 sha256 `bfa3644d…`; part 2 is a
+  hard link to production's identical part 2). `download-candidates.sh` now takes `ista|unsloth|all`
+  and handles non-LFS files.
+- `~/strata-poc/models/UNSLOTH-UD-IQ2_XS/`: not downloaded.
+- `~/strata-poc/models/flint/Flint-v1.1-NVFP4.gguf` (22.6 GB) and `~/strata-poc/models/gpt-oss-20b/gpt-oss-20b-MXFP4.gguf`
+  (12.1 GB), from `ggml-org`, sha256-verified by `~/strata-poc/models/dl-ggml.sh <repo> <file> <dir>` (curl, resumable).
 
-- `~/strata-poc/models/ISTA-CODER-IQ1_M/`: part 2 is a hard link to production's part 2 (byte-identical,
-  sha256 `316b46f3a2dbd68c…`). Part 1 is fully downloaded (29,608,446,496 bytes) but still under
-  `.hf/.cache/huggingface/download/IQ1_M/*.incomplete`; re-running the script finalizes, renames and
-  verifies it without downloading again.
-- `~/strata-poc/models/UNSLOTH-UD-IQ2_XS/`: not started (75.8 GB, 3 parts). Chosen instead of
-  `UD-Q2_K_XL` because Strata's engine lists IQ1_M/IQ2_XS/IQ3_XXS/IQ4_XS but no Q2_K type.
-- Measured download rate 2026-11-29: ~26 MB/s average (~100 MB/s at the start).
+## Benchmark program 2026-12-13 (Coder model, 1M context, agent coordination)
 
-Engine: keep Strata for the candidates (same base model, expert offload across GPU/RAM/disk, MTP
-speculative decoding; same engine keeps the comparison fair). It builds its own pack from the GGUF
-on first launch (~15 min). Fallback: llama.cpp with `--n-cpu-moe`, after rebuilding it for
-`CMAKE_CUDA_ARCHITECTURES=120` (the host build is still sm_60).
+The user took the family service down for the day to validate the setup for long programming and
+computer-vision tasks: 1M context, precise agent coordination with context hand-off, graded by an
+adversarial evaluator (an Opus subagent that never shares its material with the implementers).
+Everything lives in `~/strata-poc/bench/`; private grading material in `~/strata-poc/bench-private/`.
+
+**Accidental reboot at 15:28.** After it, `strata.service` started **production** Strata (IQ3_XXS,
+128K) on the same port, not the test container. So the runs marked *(prod)* below used the production
+model, not the Coder. They are kept as valid production data; the Coder reruns are queued (see the end).
+
+### Model under test
+
+[`ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF`](https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF)
+IQ1_M (76 GB), Strata families `coder`. Containers (same recipe as production, image `strata:sm120-vision`):
+`strata-coder` (256k, `PARALLEL=2`; Strata warns only 1 slot fits) and `strata-coder-1m`
+(`CONTEXT=1m`, `PARALLEL=1`, ready in 195 s, 15.5 GB VRAM, 14 GB RAM free). Strata: trained for 256K;
+512K and 1M use experimental RoPE scaling. Model id `qwen3.8-flash-next-coder-iq1_m`.
+
+### Block 1: agent harness (`run.sh strata easy|hard`, Claude Code straight to Strata, `strata-coder`)
+
+| | Run 1 | Run 2 |
+| --- | --- | --- |
+| Easy, hidden tests | 7/7 in 275 s | 7/7 in 205 s |
+| Hard, hidden tests | **22/22 in 930 s** (first ever 22/22) | 21/22 in 1081 s (usual `test_s3_expired_lease…`) |
+
+No announce-and-stop in 4 runs. Decode 43.5 t/s at `PARALLEL=2` (production: 58.7 at 1 slot).
+Results: `~/strata-poc/bench/runs/coder-iq1m-2026-12-13/`.
+
+### Block 2: long context (`bench/longctx/longctx.py`, needles at 5/25/50/75/95 %, one run per size)
+
+| Container | Real tokens | Score | Time | Prefill |
+| --- | --- | --- | --- | --- |
+| 256k | 34K | 4/4 answerable | 106 s | 1290 t/s |
+| 256k | 67K | 5/5 | 56 s | 1627 t/s |
+| 256k | 128K | 5/5 | 87 s | 1686 t/s |
+| 256k | 213K | 5/5 | 153 s | 1581 t/s |
+| 1m | 432K | 5/5 | 322 s | 1419 t/s |
+| 1m | 682K | 4/5 (multi-hop Q3 stopped at hop 1) | 567 s | 1221 t/s |
+| 1m | 899K | 5/5 | 845 s | 1101 t/s |
+
+### Block 3/4: computer-vision coding task (`bench/cvtask/`)
+
+`SPEC.md` (written by the adversary): new `vsx/segment.py` for vision-ad (bilinear upsample with
+half-pixel alignment, per-tile gaussian, max-fusion, 8-connected segmentation, canonical ordering,
+validation). Grading: 49 hidden tests, differential fuzz against a private reference (15,000
+power-of-two-cell cases + 6,000 odd-cell cases), probes, production geometry (30 tiles, 5328x4608),
+rubric 0-10. Drivers:
+
+- `run_local.sh <dir>`: local model plans `PLAN.md`, then one Aider call per step (diff format,
+  `use_temperature: false`, `--auto-test`), `PROGRESS.md` as the hand-off.
+- `run_multi.sh <dir> [max_steps] [review_rounds]`: roles in fresh contexts talking only through files
+  (planner, one implementer per step, optional local reviewer + fixer), strict rules in every prompt
+  (literal SPEC formulas, no dead code, independent test oracles, public-API tests, honest hand-off),
+  and an **orchestrator gate** after each step: tests green, test count went up, the step's
+  `## Step N` entry exists in `PROGRESS.md`, every backticked test name exists. A failed gate re-runs
+  the step once with the findings. Env: `PLAN_FILE` (use a given plan, e.g. Opus's), `EFFORT_PLAN`,
+  `EFFORT_STEP`, `EFFORT_REVIEW` (Aider `--reasoning-effort`), `MODEL`, `EXTRA_PARAMS`. Per-run
+  `coord.tsv` lists every agent run with rc, seconds and gate result.
+
+| Run | Local model | Plan | Wall time | Paid tokens | Local sent / received | Fuzz mismatches (p2 / odd) | Prod. runtime | Score |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `work-coder` (`run_local.sh`) | Coder IQ1_M | local, 9 steps | 1 h 36 min | 0 | 541k / 282k | 0 / 235 | 7-9 s | 9.0 |
+| `work-multi-v1` (`run_multi.sh`, 2 empty review rounds) | Coder IQ1_M | local, 9 steps | ~2 h 03 min (~1 h 15 min useful) | 0 | 511k / 374k | 27 / 36 (axis order, not penalised) | 1.2-2.4 s | **10** |
+| `work-multi` (+ fix with recovered review) | Coder IQ1_M | local | +13 min | 0 | 592k / 410k | 27 / 36 | 4-5 s | 9.5 |
+| `work-fast` *(prod)* | IQ3_XXS | local, medium effort for steps | 1 h 05 min | 0 | 730k / 211k | not graded: 48/49 hidden | - | - |
+| `work-hybrid` *(prod)* | IQ3_XXS | Opus v1, 7 steps, 3,276 words | ~52 min | 81.8k | 240k / 163k | 27 / 36 | 1.4-2.5 s | 9.0 |
+| `work-hybrid2` *(prod)* | IQ3_XXS | Opus v2, 6 steps, 1,669 words | ~50 min | 70.6k | 228k / 198k | **0 / 0** | 1.4-2.5 s | 9.5 |
+| `work-opus` | - (Opus 5.5 alone, Claude Code) | Opus, 8 steps | ~4 min | ~89k | 0 | 0 / 0 | 1.5-2.8 s | **10** |
+
+All runs passed 49/49 hidden tests except `work-fast`. Findings:
+
+- **The gate and the strict rules are what raised local quality** (9.0 to 10). The local reviewer made
+  the code worse: one false positive (vectorised upsample replaced by a per-row loop, 2.5x slower,
+  identical output) and one spec divergence (`ValueError` on overflow of valid input). Do not use a
+  local review round with this model, or only accept review items that come with a failing test.
+- **Coordination failures found were all in the orchestrator**, now fixed in `run_multi.sh`: the test
+  counter read pytest's `-q --collect-only` output wrong (always 0); Aider printed the review in chat
+  instead of editing `REVIEW.md` (now recovered from the log's last fenced block, or the run stops);
+  a step whose edit never landed passed the gate (now: `## Step N` entry and test-count increase required).
+- **Reasoning effort:** on a short prompt (production model) `high` gave 6,333 tokens / 100 s,
+  `medium` 1,366 / 15 s, `low` 1,086 / 12 s. On the real task medium halved reasoning per step but
+  caused more mistakes, fix loops and gate retries: -12 % time, and a real defect reached the end
+  (`fuse_tiles` accepted a negative `sigma`). Keep high reasoning for implementers.
+- **Hybrid (Opus plans, local implements):** about 30 % less time and local tokens than all-local,
+  0 retries. But the plan cost 70-82k paid tokens against ~89k for Opus doing the whole task, because
+  most of Opus's tokens are reading SPEC and context. For a task this size, Opus alone is better.
+  The hybrid only pays off when implementation is much larger than the spec (not yet measured).
+- **Time is bounded by decode speed:** ~200k generated tokens (about 90 % reasoning) at 50-60 t/s.
+- The adversary's next-plan advice (plan v3): ~1,200 words, signatures and choices only, no code
+  bodies, 5 steps, plus a hygiene line ("private helpers take validated inputs and never call public
+  functions; no guards for impossible states; no step changelog in docstrings").
+
+### Other models (in progress)
+
+Web research 2026-12-13 for 16 GB VRAM + 64 GB RAM: Recursive Flint v1.1 (40B MoE, 2.5B active,
+vendor SWE-bench Verified 74.2 %, slows down at long context), gpt-oss-20b (MXFP4, vendor 60.7 %,
+fits in VRAM), Qwen3.8-27B (only 16-32K context on 16 GB, rejected), Devstral Small 2 (tight).
+Engine: llama.cpp `5dbb191` (2026-12-13) built for sm_120 with CUDA 13 in a container, in
+`~/llama.cpp-sm120` (the old `~/llama.cpp` sm_60 build is untouched):
+
+```bash
+# image llamacpp-build:cuda13 = nvidia/cuda:13.0.0-devel-ubuntu24.04 + cmake/build-essential (es mirror)
+docker run --rm -u $(id -u):$(id -g) -v ~/llama.cpp-sm120:/src -w /src llamacpp-build:cuda13 bash -c \
+  "cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=120 -DGGML_NATIVE=OFF -DLLAMA_CURL=OFF \
+   -DCMAKE_EXE_LINKER_FLAGS='-Wl,--allow-shlib-undefined' \
+   -DCMAKE_SHARED_LINKER_FLAGS='-L/usr/local/cuda/lib64/stubs -lcuda' && cmake --build build -j32 --target llama-server llama-bench"
+```
+
+`~/strata-poc/bench/llamacpp-serve.sh <alias> <gguf> [args]` serves it on `127.0.0.1:8080` with
+Strata's API key, so the drivers need no change (stop Strata first). `--no-mmap` is no longer a flag.
+gpt-oss-20b with `-ngl 99 -c 131072` runs out of VRAM (KV 3 GB, the desktop holds ~1.2 GB); with
+`-ctk q8_0 -ctv q8_0` it fits (14.9 GB): **decode 114 t/s, prefill 4,635 t/s on 25K tokens** (production
+model: ~58-63 and ~1,550). Pass `chat_template_kwargs.reasoning_effort` for gpt-oss (`EXTRA_PARAMS`).
+
+**Queued overnight** (`~/strata-poc/bench/cvtask/queue_rerun.sh`, log `queue.log`), all with the
+hardened gate: `work-gptoss` (gpt-oss-20b, Opus plan v2), `work-flint` (Flint NVFP4, llama.cpp
+auto-fit, 128K, q8_0 KV), then on `strata-coder-1m` the reruns `work-coder-hybrid2` (plan v2),
+`work-coder-hybrid1` (plan v1) and `work-coder-fast` (medium effort). Next session: adversarial
+grading of all of them with the same procedure, then recompute the KPI table above. Production Strata
+is restored automatically when the queue ends (`restore_after_queue.sh`).
