@@ -390,4 +390,64 @@ Recommendation: Opus alone for tasks of this size; Coder with a local plan when 
 spent (Open WebUI is down meanwhile); keep IQ3_XXS in production (faster decode, no clear Coder advantage).
 
 Limits: one run per configuration, so half-point and ~10 min differences are noise. Block 2 covers
-retrieval up to 899K tokens, but **no coding task has yet filled the 1M context**.
+retrieval up to 899K tokens, and the next section has the first coding run at that length.
+
+### Coding with ~880K tokens of context, first test (2026-12-19)
+
+`~/strata-poc/bench/ctx1m/` (`TASK.md`, `build.py`, `run_ctx.sh`, `queue.sh`, `grade.sh`); hidden tests and
+reference in `~/strata-poc/bench-private/ctx1m/`. Task: `vsx/panel_report.py`, which turns detections from
+three cameras into a graded, sealed panel report. Five steps, a fresh Aider agent each, the whole
+`CORPUS.txt` in every prompt, hand-off in `PROGRESS.md`. The rules are in small files at 2-97 % depth of
+2.92 M characters. The control has only those files. Model: Coder IQ1_M on `strata-coder-1m`. One run each.
+
+| | Control (`small1`) | Full context (`full1`) |
+| --- | --- | --- |
+| Prompt, measured by the engine | 7.8-15.4K tokens | 879-912K tokens |
+| Hidden tests | 46/46 | 43/46 (one defect, counted three times) |
+| Audit (functions that use a deprecated helper) | 9/9, 0 false | 9/9, 0 false |
+| Gate rejections | 2 of 7 agent runs | 0 of 5 |
+| Wall time | 36 min | 66 min |
+| Decode, long replies | 56-62 t/s | 46-48 t/s |
+| Adversary: correctness / code / tests / hand-off | 9.5 / 9 / 8 / 8.5 | 7 / 7 / 5 / 4 |
+
+- **The defect is serious and is not a recall failure.** A critical panel must always be rejected. The
+  model found the rule and coded it correctly, wrote two tests with wrong expected values, and when they
+  failed it quoted the rule again and changed the *code* to satisfy its tests. The next agent saw the
+  conflict and kept it, partly because the prompt said to keep earlier work intact. The gate only checks
+  that the agents' own tests pass, so it passed. `PROGRESS.md` still claims that the rule is applied.
+- Loading the context takes ~13 min (1,108 t/s). Later steps reuse 861,696 tokens if the prompt prefix does
+  not change. Step 5 read everything again, probably because the driver left out `--test-cmd`, which Aider
+  writes into its system prompt.
+- **What it supports:** in one run the model found and applied rules from ~20 small, clearly labelled files
+  spread over the whole depth. **What it does not:** "a task that *uses* 880K tokens" (only 0.5 % of the text
+  was needed), no loss against a short context, or any success rate.
+- The reference had a bug of its own: pairs exactly 2.4 mm apart were kept because of float subtraction.
+  Both runs handled them correctly. It does not change the counts above.
+
+### Harder version: ready, not run yet
+
+`~/strata-poc/bench/ctx1m2/`, private part in `~/strata-poc/bench-private/ctx1m2/`. It was scheduled for
+2026-12-19 23:30 and cancelled because the host was powered off.
+
+- **Rules hidden in ordinary files:** sections inside the vision-ad docs and reports, docstrings, YAML. The
+  task names no paths. Distractors: rules of another line, older decisions, a draft recipe, a bench rig table.
+- **File order shuffled per seed**, so every run has the rules at other depths.
+- **Audit over real code:** 29 functions in 21 files that call `np.ascontiguousarray`.
+- **New prompts:** recorded rules outrank the agents' own tests and earlier work. After step 5 come an
+  independent reviewer and a fixer; `panel_report.pre_review.txt` lets their effect be measured.
+- **Plan:** 3 runs with ~2.9 M characters and 3 reduced ones (~0.5 M characters), alternated.
+- Checked: the reference passes every hidden test, 13 mutants fail, and the driver ran end to end against a
+  fake server (`stub_server.py`) with a stable prompt prefix. Most of the text is still filler.
+
+```bash
+~/strata-poc/bench/ctx1m2/start.sh now                      # or a date: "2026-12-20 23:30:00"
+tail ~/strata-poc/bench/ctx1m2/queue.log                    # progress
+~/strata-poc/bench/ctx1m2/grade.sh ~/strata-poc/bench/ctx1m2/full1 /tmp/g-full1                              # final code
+~/strata-poc/bench/ctx1m2/grade.sh ~/strata-poc/bench/ctx1m2/full1 /tmp/g-full1-pre panel_report.pre_review.txt  # before review
+```
+
+It takes production Strata (and so Open WebUI) down for up to 7 h 10 min and starts it again at the end. A
+reboot loses both the schedule and the run in progress. Relaunching starts every run from scratch.
+
+**Open items:** run the harder version and have the adversary grade it; rotate the Strata API key (it was
+printed in a local session log on 2026-12-19; ccr and Open WebUI use it too).
