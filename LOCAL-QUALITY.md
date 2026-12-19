@@ -223,7 +223,7 @@ Everything lives in `~/strata-poc/bench/`; private grading material in `~/strata
 
 **Accidental reboot at 15:28.** After it, `strata.service` started **production** Strata (IQ3_XXS,
 128K) on the same port, not the test container. So the runs marked *(prod)* below used the production
-model, not the Coder. They are kept as valid production data; the Coder reruns are queued (see the end).
+model, not the Coder. They are kept as valid production data; the Coder reruns are in "Rerun and final KPIs (2026-12-19)".
 
 ### Model under test
 
@@ -281,7 +281,7 @@ rubric 0-10. Drivers:
 | `work-multi` (+ fix with recovered review) | Coder IQ1_M | local | +13 min | 0 | 592k / 410k | 27 / 36 | 4-5 s | 9.5 |
 | `work-fast` *(prod)* | IQ3_XXS | local, medium effort for steps | 1 h 05 min | 0 | 730k / 211k | not graded: 48/49 hidden | - | - |
 | `work-hybrid` *(prod)* | IQ3_XXS | Opus v1, 7 steps, 3,276 words | ~52 min | 81.8k | 240k / 163k | 27 / 36 | 1.4-2.5 s | 9.0 |
-| `work-hybrid2` *(prod)* | IQ3_XXS | Opus v2, 6 steps, 1,669 words | ~50 min | 70.6k | 228k / 198k | **0 / 0** | 1.4-2.5 s | 9.5 |
+| `work-hybrid2` *(prod)* | IQ3_XXS | Opus v2, 6 steps, 1,669 words | ~50 min | 70.6k | 259k / 167k | **0 / 0** | 1.4-2.5 s | 9.5 |
 | `work-opus` | - (Opus 5.5 alone, Claude Code) | Opus, 8 steps | ~4 min | ~89k | 0 | 0 / 0 | 1.5-2.8 s | **10** |
 
 All runs passed 49/49 hidden tests except `work-fast`. Findings:
@@ -307,7 +307,7 @@ All runs passed 49/49 hidden tests except `work-fast`. Findings:
   bodies, 5 steps, plus a hygiene line ("private helpers take validated inputs and never call public
   functions; no guards for impossible states; no step changelog in docstrings").
 
-### Other models (in progress)
+### Other models (setup)
 
 Web research 2026-12-13 for 16 GB VRAM + 64 GB RAM: Recursive Flint v1.1 (40B MoE, 2.5B active,
 vendor SWE-bench Verified 74.2 %, slows down at long context), gpt-oss-20b (MXFP4, vendor 60.7 %,
@@ -329,9 +329,65 @@ gpt-oss-20b with `-ngl 99 -c 131072` runs out of VRAM (KV 3 GB, the desktop hold
 `-ctk q8_0 -ctv q8_0` it fits (14.9 GB): **decode 114 t/s, prefill 4,635 t/s on 25K tokens** (production
 model: ~58-63 and ~1,550). Pass `chat_template_kwargs.reasoning_effort` for gpt-oss (`EXTRA_PARAMS`).
 
-**Queued overnight** (`~/strata-poc/bench/cvtask/queue_rerun.sh`, log `queue.log`), all with the
-hardened gate: `work-gptoss` (gpt-oss-20b, Opus plan v2), `work-flint` (Flint NVFP4, llama.cpp
-auto-fit, 128K, q8_0 KV), then on `strata-coder-1m` the reruns `work-coder-hybrid2` (plan v2),
-`work-coder-hybrid1` (plan v1) and `work-coder-fast` (medium effort). Next session: adversarial
-grading of all of them with the same procedure, then recompute the KPI table above. Production Strata
-is restored automatically when the queue ends (`restore_after_queue.sh`).
+The queue planned for that night died at 19:42 when the host was rebooted. It was rerun on 2026-12-19:
+see the next section.
+
+### Rerun and final KPIs (2026-12-19)
+
+`~/strata-poc/bench/cvtask/queue_rerun.sh` ran 05:43-13:44 as the transient unit `cvqueue.service`
+(`sudo systemd-run --uid=alex`: independent of the terminal, killed by a reboot). It is resumable
+(finished runs are skipped), stops production Strata and restarts it from an EXIT trap. Log: `queue.log`.
+
+Harness fixes in `run_multi.sh` made before or during the queue:
+
+- The run aborts (rc 9) if `:8080` does not serve `$MODEL`, checked around every agent run. This is what
+  let the 2026-12-13 hybrid runs hit the production model unnoticed.
+- A retry after failing tests now gets the last 60 lines of the traceback, not just the last pytest line.
+- The gate accepts a bullet or a heading as the hand-off entry (`^[#*-]+ *\**Step N\b`). The prompt never
+  asked for a heading. `work-gptoss` ran with the older check; it cost one needless retry (~3 min).
+
+| Configuration | Run | Wall time | Paid tokens | Local sent / received | Hidden | Failed agent runs | Fuzz (p2 / mixed) | Prod. runtime | Score |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Opus 5.5 alone | `work-opus` | ~4 min | ~89k | 0 | 49/49 | - | 0 / 0 | 1.5-2.8 s | **10** |
+| Coder + Opus plan v1 | `work-coder-hybrid1` | **38 min** | 81.8k | 201k / 116k | 49/49 | **0 of 7** | 27 / 36 | 1.3-2.0 s | 9.5 |
+| Production + Opus plan v2 | `work-hybrid2` | 48 min | 70.6k | 259k / 167k | 49/49 | 0 of 6 | 0 / 0 | 1.4-2.5 s | 9.5 |
+| Coder + Opus plan v2 | `work-coder-hybrid2` | 62 min | 70.6k | 367k / 181k | 49/49 | 1 of 7 | 0 / 0 | 1.3-2.1 s | 9.5 |
+| Production + Opus plan v1 | `work-hybrid` | 48 min | 81.8k | 240k / 163k | 49/49 | 0 of 7 | 27 / 36 | 1.4-2.5 s | 9.0 |
+| Coder + local plan, medium steps | `work-coder-fast` | 48 min | **0** | 513k / 142k | 49/49 | 2 of 9 | 0 / 0 | 1.2-1.8 s | 8.5 |
+| Production + local plan, medium steps | `work-fast` | 65 min | 0 | 730k / 211k | 48/49 | 6 of 14 | not graded | - | - |
+| Flint + Opus plan v2 | `work-flint` | 210 min | 70.6k | 654k / 289k | 49/49 | 12 of 12 | 0 / 0 | **62 s** | 7.5 |
+| gpt-oss-20b + Opus plan v2 | `work-gptoss` | 107 min | 70.6k | 772k / 355k | 47/49 | 8 of 12 | 12,022 / 5,297 | 3.1-3.8 s | 5.5 |
+
+Wall time here is the driver's own; with an Opus plan, add the few minutes of planning (the ~52 and
+~50 min in the 2026-12-13 table include it). "Mixed" is the set that table calls "odd": its cell sizes
+are 1, 2, 3, 4, 5 and 7. The 27 / 36 cases are 1-ULP differences from plan v1's axis order, which SPEC
+leaves open, so they are not penalised. gpt-oss failed runs exclude heading-only rejections.
+
+Speed (`bench/probe.py`, streaming, one request):
+
+| Model | Decode, short prompt | Prefill, ~30K prompt | Decode at ~30K |
+| --- | --- | --- | --- |
+| Production IQ3_XXS | 70.1 t/s | 1,564 t/s | 58.1 t/s |
+| Coder IQ1_M (1M container) | 56.5 t/s | 1,535 t/s | 44.0 t/s |
+| gpt-oss-20b | 99.7 t/s | 4,391 t/s | 76.3 t/s |
+| Flint NVFP4 | 53.2 t/s | 339 t/s | 45.4 t/s |
+
+Findings:
+
+- **gpt-oss-20b: rejected.** It hit the 32,000-token output limit in 5 of 12 runs, so it was slower
+  despite the fastest decode. `upsample_map` rejects cell sizes that are not powers of two, `peak_xy`
+  holds NumPy ints, and 11 of its 60 own tests fail. `PROGRESS.md` names 6 tests that do not exist.
+- **Flint: rejected in this setup.** Steps 1-4 landed nothing in 8 attempts; one call in step 5 wrote
+  the whole module. Values are correct, but per-pixel Python loops take 62 s on the production canvas
+  (limit 30 s). It hit the output limit 8 times. It also leaked tool-call and edit-format text, so part
+  of the failure may be its fit with Aider's diff format.
+- **Coder: a valid implementer.** 49/49 in all three runs. In `work-coder-fast` the one failing own test
+  has a wrong expectation (`test_segment_view_nondefault_gsd_mm_area_mm2`); the code is right.
+- **The hybrid saves only 8-21 % of paid tokens** against Opus alone, at 10 times the wall time or more.
+- The adversary regraded `work-hybrid2` as calibration and got the same result (9.5).
+
+Recommendation: Opus alone for tasks of this size; Coder with a local plan when no paid tokens may be
+spent (Open WebUI is down meanwhile); keep IQ3_XXS in production (faster decode, no clear Coder advantage).
+
+Limits: one run per configuration, so half-point and ~10 min differences are noise. Block 2 covers
+retrieval up to 899K tokens, but **no coding task has yet filled the 1M context**.
