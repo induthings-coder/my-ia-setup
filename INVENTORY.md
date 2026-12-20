@@ -376,7 +376,7 @@ environment variables.
 | `DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf` | 4.4 GB | cpu group |
 | `Qwen3.6-27B-UD-Q3_K_XL.gguf` | 14 GB | unused; experimental |
 | `mmproj-google_gemma-3-4b-it-bf16.gguf`, `…-f32.gguf` | 0.8 / 1.6 GB | unused alternates |
-| `mistral-7b/`, `mistral-v0.3/`, `llama-70b/` | dirs | unused; experimental |
+| `mistral-7b/`, `mistral-v0.3/`, `llama-70b/` | dirs | deleted on 2026-12-20 |
 
 ## Two source-of-truth trees on the host
 

@@ -211,9 +211,9 @@ but its layout is rougher and it only got there because Opus decomposed the task
   hard link to production's identical part 2). `download-candidates.sh` now takes `ista|unsloth|all`
   and handles non-LFS files.
 - `~/strata-poc/models/UNSLOTH-UD-IQ2_XS/`: not downloaded.
-- `~/strata-poc/models/flint/Flint-v1.1-NVFP4.gguf` (22.6 GB) and `~/strata-poc/models/gpt-oss-20b/gpt-oss-20b-MXFP4.gguf`
+- **Deleted on 2026-12-20:** `~/strata-poc/models/flint/Flint-v1.1-NVFP4.gguf` (22.6 GB) and `~/strata-poc/models/gpt-oss-20b/gpt-oss-20b-MXFP4.gguf`
   (12.1 GB), from `ggml-org`, sha256-verified by `~/strata-poc/models/dl-ggml.sh <repo> <file> <dir>` (curl, resumable).
-- `~/strata-poc/models/mistral5-nano/` (53.4 GB, 2026-12-20): complete and verified, see "Mistral 5 Nano on llama.cpp (2026-12-20)".
+- **Deleted on 2026-12-20:** `~/strata-poc/models/mistral5-nano/` (53.4 GB), see "Mistral 5 Nano on llama.cpp (2026-12-20)".
 
 ## Benchmark program 2026-12-13 (Coder model, 1M context, agent coordination)
 
@@ -462,7 +462,7 @@ Prompt sizes are Aider's estimates. `full3` was skipped because it did not fit i
   one-sided p is 0.10. No effect on rule-following in code was seen, but the sample could miss a large one.
 - **Cost of the long context:** 98 min on average against 58, probably inflated: the engine dumped core at 08:18,
   during step 1 of `full1` (1,715 s against 1,197 s in `full2`), and kept serving afterwards. The cause is unknown.
-  The 44 GB dump is in the `strata-coder-1m` container (`/opt/strata/terminal/core.182`).
+  The 44 GB dump was deleted; `strata-coder-1m` was recreated with the same settings plus `--ulimit core=0`.
 
 Recommendation: at most ~150K well-chosen tokens per agent (production allows 128K).
 
@@ -582,6 +582,6 @@ Basalt, through the fixed drivers. Compare with production's 48 min and 9.5. The
 
 **Host change:** `vm.swappiness=10` in `/etc/sysctl.d/99-swappiness.conf` (was 60). Swap stays on as a safety net.
 
-**Disk:** 105 GB free. Candidates to delete, waiting for the user's decision: the 44 GB core dump, the pip (21 GB) and
-apt (5.4 GB) caches, Flint (22.6 GB), gpt-oss-20b (12.1 GB) and the llama.cpp Mistral GGUF (53.4 GB). Deleting the
-Coder frees only ~30 GB, because its part 2 is a hard link to production's.
+**Disk cleanup (2026-12-20, approved by the user):** 105 GB free before, 301 GB after. Deleted: the core dump, the pip
+and apt caches, Flint, gpt-oss-20b, the llama.cpp Mistral GGUF, `llama-2-70b` and both `mistral-7b` versions. The
+download scripts (`dl-ggml.sh`, `dl-mistral5-nano.sh`) are kept.
