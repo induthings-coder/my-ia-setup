@@ -213,6 +213,7 @@ but its layout is rougher and it only got there because Opus decomposed the task
 - `~/strata-poc/models/UNSLOTH-UD-IQ2_XS/`: not downloaded.
 - `~/strata-poc/models/flint/Flint-v1.1-NVFP4.gguf` (22.6 GB) and `~/strata-poc/models/gpt-oss-20b/gpt-oss-20b-MXFP4.gguf`
   (12.1 GB), from `ggml-org`, sha256-verified by `~/strata-poc/models/dl-ggml.sh <repo> <file> <dir>` (curl, resumable).
+- `~/strata-poc/models/mistral5-nano/` (53.4 GB, 2026-12-20): complete and verified, see "Mistral 5 Nano (2026-12-20)".
 
 ## Benchmark program 2026-12-13 (Coder model, 1M context, agent coordination)
 
@@ -228,7 +229,7 @@ model, not the Coder. They are kept as valid production data; the Coder reruns a
 ### Model under test
 
 [`ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF`](https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF)
-IQ1_M (76 GB), Strata families `coder`. Containers (same recipe as production, image `strata:sm120-vision`):
+IQ1_M (58.4 GB), Strata families `coder`. Containers (same recipe as production, image `strata:sm120-vision`):
 `strata-coder` (256k, `PARALLEL=2`; Strata warns only 1 slot fits) and `strata-coder-1m`
 (`CONTEXT=1m`, `PARALLEL=1`, ready in 195 s, 15.5 GB VRAM, 14 GB RAM free). Strata: trained for 256K;
 512K and 1M use experimental RoPE scaling. Model id `qwen3.8-flash-next-coder-iq1_m`.
@@ -424,30 +425,98 @@ three cameras into a graded, sealed panel report. Five steps, a fresh Aider agen
 - The reference had a bug of its own: pairs exactly 2.4 mm apart were kept because of float subtraction.
   Both runs handled them correctly. It does not change the counts above.
 
-### Harder version: ready, not run yet
+### Harder long-context test (2026-12-20)
 
-`~/strata-poc/bench/ctx1m2/`, private part in `~/strata-poc/bench-private/ctx1m2/`. It was scheduled for
-2026-12-19 23:30 and cancelled because the host was powered off.
+`~/strata-poc/bench/ctx1m2/`, private part in `~/strata-poc/bench-private/ctx1m2/`. Model: Coder IQ1_M on
+`strata-coder-1m`. Ran 08:10-14:21 as the transient unit `ctx1m2.service`. Design:
 
 - **Rules hidden in ordinary files:** sections inside the vision-ad docs and reports, docstrings, YAML. The
   task names no paths. Distractors: rules of another line, older decisions, a draft recipe, a bench rig table.
 - **File order shuffled per seed**, so every run has the rules at other depths.
 - **Audit over real code:** 29 functions in 21 files that call `np.ascontiguousarray`.
-- **New prompts:** recorded rules outrank the agents' own tests and earlier work. After step 5 come an
+- **Prompts:** recorded rules outrank the agents' own tests and earlier work. After step 5 come an
   independent reviewer and a fixer; `panel_report.pre_review.txt` lets their effect be measured.
-- **Plan:** 3 runs with ~2.9 M characters and 3 reduced ones (~0.5 M characters), alternated.
-- Checked: the reference passes every hidden test, 13 mutants fail, and the driver ran end to end against a
-  fake server (`stub_server.py`) with a stable prompt prefix. Most of the text is still filler.
+
+| Run (number = seed) | Prompt | Wall time | Hidden tests | Audit, of 29 | Failed agent runs | Adversary: correctness / code / tests / hand-off / audit |
+| --- | --- | --- | --- | --- | --- | --- |
+| `full1` | 756-775K | 118 min | 48/48 | 17 + 116 false, invalid JSON | 3 of 7 | 9.5 / 8.5 / 8 / 5 / 1 |
+| `full2` | 771-785K | 79 min | 46/48 | 19, 0 false | 1 of 6 | 7 / 7.5 / 6 / 7 / 6.5 |
+| `reduced1` | 142-158K | 61 min | 48/48 (46 before review) | 28, 1 false (added by the fixer) | 0 of 7 | 9.5 / 8.5 / 8 / 8 / 9.5 |
+| `reduced2` | 142-157K | 64 min | 48/48, **but has a defect** | 27, 0 false | 1 of 6 | 8.5 / 8.5 / 6 / 7 / 9 |
+| `reduced3` | 142-160K | 49 min | 48/48 | 25, 0 false | 1 of 6 | 9.5 / 8.5 / 8 / 7.5 / 8.5 |
+
+Prompt sizes are Aider's estimates. `full3` was skipped because it did not fit in the time limit.
+
+- **Two rules were broken, in both arms.** `full2` and `reduced1` (before its review) put off-panel findings
+  last instead of first. `full2` and `reduced2` compare the raw distance with 2.4 mm instead of rounding it
+  first, so a pair 2.4002 mm apart counts twice. The hidden tests miss the second one
+  (`test_dup_distance_rounded` only checks float noise); the adversary's fuzzing found it.
+- **Reviews were lost in delivery in 4 of 5 runs.** The reviewer wrote `REVIEW.md` as a whole file instead of
+  a SEARCH/REPLACE block, Aider dropped it, and the driver neither kept nor retried it, so the fixer never
+  ran. This is a harness fault that also happens at 150K. The lost reviews of `full2` and `reduced2` named
+  the real defects: with all reviews applied, all five modules match the reference in the fuzzing.
+- **Exhaustive audits are not reliable at ~775K tokens:** 17-19 of 29, against 25-28 at ~150K. In `full1` the
+  first try claimed the audit was done and left the file empty. Use a search tool for inventories.
+- **Not proven: that length is the cause.** In the reduced arm every `third_party` file contains a target; in
+  `full1`, 185 of 203 do not, so target density changes too. With 2 against 3 runs the smallest possible
+  one-sided p is 0.10. No effect on rule-following in code was seen, but the sample could miss a large one.
+- **Cost of the long context:** 98 min on average against 58.
+
+Recommendation: at most ~150K well-chosen tokens per agent (production allows 128K).
 
 ```bash
-~/strata-poc/bench/ctx1m2/start.sh now                      # or a date: "2026-12-20 23:30:00"
+~/strata-poc/bench/ctx1m2/start.sh now                      # or a date; starts every run from scratch
 tail ~/strata-poc/bench/ctx1m2/queue.log                    # progress
 ~/strata-poc/bench/ctx1m2/grade.sh ~/strata-poc/bench/ctx1m2/full1 /tmp/g-full1                              # final code
 ~/strata-poc/bench/ctx1m2/grade.sh ~/strata-poc/bench/ctx1m2/full1 /tmp/g-full1-pre panel_report.pre_review.txt  # before review
 ```
 
 It takes production Strata (and so Open WebUI) down for up to 7 h 10 min and starts it again at the end. A
-reboot loses both the schedule and the run in progress. Relaunching starts every run from scratch.
+reboot loses the run in progress. Evaluator scripts: `bench-private/ctx1m2/review-2026-12-20/`.
 
-**Open items:** run the harder version and have the adversary grade it; rotate the Strata API key (it was
-printed in a local session log on 2026-12-19; ccr and Open WebUI use it too).
+### Mistral 5 Nano (2026-12-20)
+
+95.2B MoE with 6.7B active, preview release. Unsloth UD-Q4_K_XL (53.4 GB, `~/strata-poc/models/mistral5-nano/`,
+sha256-verified by `dl-mistral5-nano.sh`). llama.cpp `80d05b1` (2026-12-19) built for sm_120 in
+`~/llama.cpp-mistral`; `llamacpp-serve.sh` takes it through `LCDIR`. Served with `-c 131072 --temp 1.0
+--top-p 1.0 --top-k 0 --min-p 0.005`: 14.7 GB VRAM. Driver: `bench/cvtask/queue_mistral.sh`, which restores
+production at the end. Same task and Opus plan v2 as the table in "Rerun and final KPIs":
+
+| Configuration | Run | Wall time | Paid tokens | Local sent / received | Hidden | Failed agent runs | Score |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Mistral 5 Nano + Opus plan v2 | `work-mistral` | 192 min | 70.6k | 425k / 163k, plus one run cut at the 32K output limit | 49/49 | 4 of 9 | 9.0 |
+
+| Speed | Decode, short prompt | Prefill, ~30K prompt | Decode at ~30K |
+| --- | --- | --- | --- |
+| Mistral 5 Nano | 26.5 t/s | 116 t/s | 25.9 t/s |
+
+- **Not adopted: too slow here.** Four times the wall time of production, 13 times slower prefill; a 57K
+  prompt waits 8 min for its first token.
+- **The code is as good as the others'** (0 divergences in 2,400 fuzz cases). The half point is for tests: the
+  step 2 tests never landed, so `fuse_tiles` and `sigma` are almost untested. Own tests kill 13 of 20 mutants.
+- Retrieval at 30K: 4/4 of the facts present. It reported the fifth, which was not in the text, as missing.
+- **Rejected attempts (~89 min):** one native tool-call token and stop, one output-limit hit, and two where the
+  model wrote a literal `\n` after `<<<<<<< SEARCH`. Aider dropped that block silently and applied the rest.
+- **Gate hole:** after two tries the driver moves on with the step incomplete, and the model passed the next
+  gate by deleting the missing test names from `PROGRESS.md`.
+- Not tuned or tested: batch size (`-ub` left at its default; a larger one may speed up prefill), the MTP head,
+  vision, and prompts above 57K.
+
+### Conclusions and next steps (2026-12-20)
+
+- **Keep IQ3_XXS in production.** Coder only when more than 128K of context is needed. Flint, gpt-oss-20b and
+  Mistral 5 Nano are not adopted.
+- **Short or urgent tasks: Opus alone** (~4 min against 48; the hybrid saved only 8-21 % of paid tokens).
+  Local models suit unattended work and code that must stay in the network; then the plan is local as well.
+- **Always check with independent tests.** The agents' own tests sometimes assert the wrong behaviour.
+- **Fault-free coordination was not reached.** Correct work was lost between agents in both tests of this day.
+- Nearly every configuration has a single run: large speed gaps are solid, half-point score gaps are not.
+- The vision input of these models was not tested; the task only involved writing computer-vision code.
+
+**Open items:**
+
+1. Harness: detect malformed edit markers and name them in the retry; save reviews directly and retry them;
+   carry missing tests into the next step from a list that the model cannot edit.
+2. Add the 2.4002 mm pair to the ctx1m2 hidden tests.
+3. If the length question matters: a ~150K arm with the target density of the full arm, 5 or more paired seeds.
+4. Rotate the Strata API key (it was printed in a local session log on 2026-12-19; ccr and Open WebUI use it too).
