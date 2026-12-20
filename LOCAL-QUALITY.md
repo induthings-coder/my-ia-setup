@@ -213,7 +213,7 @@ but its layout is rougher and it only got there because Opus decomposed the task
 - `~/strata-poc/models/UNSLOTH-UD-IQ2_XS/`: not downloaded.
 - `~/strata-poc/models/flint/Flint-v1.1-NVFP4.gguf` (22.6 GB) and `~/strata-poc/models/gpt-oss-20b/gpt-oss-20b-MXFP4.gguf`
   (12.1 GB), from `ggml-org`, sha256-verified by `~/strata-poc/models/dl-ggml.sh <repo> <file> <dir>` (curl, resumable).
-- `~/strata-poc/models/mistral5-nano/` (53.4 GB, 2026-12-20): complete and verified, see "Mistral 5 Nano (2026-12-20)".
+- `~/strata-poc/models/mistral5-nano/` (53.4 GB, 2026-12-20): complete and verified, see "Mistral 5 Nano on llama.cpp (2026-12-20)".
 
 ## Benchmark program 2026-12-13 (Coder model, 1M context, agent coordination)
 
@@ -460,7 +460,9 @@ Prompt sizes are Aider's estimates. `full3` was skipped because it did not fit i
 - **Not proven: that length is the cause.** In the reduced arm every `third_party` file contains a target; in
   `full1`, 185 of 203 do not, so target density changes too. With 2 against 3 runs the smallest possible
   one-sided p is 0.10. No effect on rule-following in code was seen, but the sample could miss a large one.
-- **Cost of the long context:** 98 min on average against 58.
+- **Cost of the long context:** 98 min on average against 58, probably inflated: the engine dumped core at 08:18,
+  during step 1 of `full1` (1,715 s against 1,197 s in `full2`), and kept serving afterwards. The cause is unknown.
+  The 44 GB dump is in the `strata-coder-1m` container (`/opt/strata/terminal/core.182`).
 
 Recommendation: at most ~150K well-chosen tokens per agent (production allows 128K).
 
@@ -474,7 +476,7 @@ tail ~/strata-poc/bench/ctx1m2/queue.log                    # progress
 It takes production Strata (and so Open WebUI) down for up to 7 h 10 min and starts it again at the end. A
 reboot loses the run in progress. Evaluator scripts: `bench-private/ctx1m2/review-2026-12-20/`.
 
-### Mistral 5 Nano (2026-12-20)
+### Mistral 5 Nano on llama.cpp (2026-12-20)
 
 95.2B MoE with 6.7B active, preview release. Unsloth UD-Q4_K_XL (53.4 GB, `~/strata-poc/models/mistral5-nano/`,
 sha256-verified by `dl-mistral5-nano.sh`). llama.cpp `80d05b1` (2026-12-19) built for sm_120 in
@@ -490,7 +492,7 @@ production at the end. Same task and Opus plan v2 as the table in "Rerun and fin
 | --- | --- | --- | --- |
 | Mistral 5 Nano | 26.5 t/s | 116 t/s | 25.9 t/s |
 
-- **Not adopted: too slow here.** Four times the wall time of production, 13 times slower prefill; a 57K
+- **Too slow on this engine** (llama.cpp with default offload and batch size; Basalt, below, is far faster). Four times the wall time of production, 13 times slower prefill; a 57K
   prompt waits 8 min for its first token.
 - **The code is as good as the others'** (0 divergences in 2,400 fuzz cases). The half point is for tests: the
   step 2 tests never landed, so `fuse_tiles` and `sigma` are almost untested. Own tests kill 13 of 20 mutants.
@@ -504,8 +506,8 @@ production at the end. Same task and Opus plan v2 as the table in "Rerun and fin
 
 ### Conclusions and next steps (2026-12-20)
 
-- **Keep IQ3_XXS in production.** Coder only when more than 128K of context is needed. Flint, gpt-oss-20b and
-  Mistral 5 Nano are not adopted.
+- **Keep IQ3_XXS in production.** Coder only when more than 128K of context is needed. Flint and gpt-oss-20b
+  are rejected. Mistral 5 Nano is open again: see "Mistral 5 Nano on Basalt".
 - **Short or urgent tasks: Opus alone** (~4 min against 48; the hybrid saved only 8-21 % of paid tokens).
   Local models suit unattended work and code that must stay in the network; then the plan is local as well.
 - **Always check with independent tests.** The agents' own tests sometimes assert the wrong behaviour.
@@ -515,8 +517,71 @@ production at the end. Same task and Opus plan v2 as the table in "Rerun and fin
 
 **Open items:**
 
-1. Harness: detect malformed edit markers and name them in the retry; save reviews directly and retry them;
-   carry missing tests into the next step from a list that the model cannot edit.
+1. Harness delivery fixes: **written on 2026-12-20, not yet tried with a real model** (next section).
 2. Add the 2.4002 mm pair to the ctx1m2 hidden tests.
 3. If the length question matters: a ~150K arm with the target density of the full arm, 5 or more paired seeds.
 4. Rotate the Strata API key (it was printed in a local session log on 2026-12-19; ccr and Open WebUI use it too).
+
+### Agent delivery fixes (2026-12-20)
+
+In `~/strata-poc/bench/handoff/`, used by `cvtask/run_multi.sh` and `ctx1m2/run_ctx.sh` (previous versions:
+`*.bak-20261220`):
+
+- **`aider_handoff.py`** wraps Aider 0.86.2. It repairs markers with a known slip (literal `\n` or a fence after
+  the marker), accepts a whole-file listing for `REVIEW.md`, `PLAN.md` or `AUDIT.json` (`HANDOFF_WHOLE`) and for
+  empty files, and sends any other lost edit back to the model. It patches `EditBlockCoder`: recheck it after
+  an Aider upgrade.
+- **`ledger.py`** keeps the tests that `PROGRESS.md` ever named and that do not exist, in `.owed`, which no agent
+  is given. Deleting a name does not settle the debt. It also tells the retry why nothing landed.
+- **Drivers:** 3 tries per step (`TRIES`), later steps are asked for owed tests, a catch-up agent gets what is
+  left, a lost review is asked for again, and the log ends with an `OPEN WORK` line.
+
+Checks, without GPU: `replay.py` ran 226 old answers through the new parsing. 215 are unchanged; the other 11 are
+the lost deliveries (8 reviews, 3 Mistral answers), all recovered except one that was cut at the output limit.
+`fault_server.py`, a fake model that delivers in these broken ways, ends with no open work in both drivers.
+
+Limits: this fixes delivery, not judgement (a wrong test or a false audit entry still gets through), and times
+are no longer strictly comparable with the KPI table, because a step may now take 3 tries and a catch-up.
+
+### Mistral 5 Nano on Basalt (2026-12-20)
+
+[Basalt](https://github.com/jesdga95/basalt) is an MIT engine for Blackwell cards that keeps the experts that do
+not fit in VRAM in page-locked RAM. It needs AVX2 and driver R580 or newer, speaks the OpenAI and Anthropic APIs,
+and reads its own `.basalt` packs, not GGUF (`tools/convert` makes packs).
+
+- Image `basalt:0.10.0`: tag v0.10.0, only the `mistral5` and `qwen4exp` engines, 6 build jobs so that production
+  keeps its RAM (`~/strata-poc/basalt/build.sh`, source in `~/strata-poc/basalt/v0.10.0`).
+- Pack: `jesdga/Mistral-5-Nano-Basalt`, MXFP4 as released by Mistral, vision included, 59.2 GB, sha256-verified by
+  `~/strata-poc/models/dl-basalt-mistral5.sh`, in `~/strata-poc/models/basalt-mistral5/`.
+- `~/strata-poc/basalt/measure_mistral.sh` stops production, measures, and restores it. The container is hardened
+  (read-only root, no capabilities) and takes the API key from a file. Log: `measure.log`.
+
+Measured with `probe.py`, 131,072 context, default `--kv`. Loads in 43-50 s, 14.4-14.6 GB VRAM, **8-9 GB of RAM
+left**:
+
+| | llama.cpp | Basalt, MTP drafter (default) | Basalt, no drafter | Production (Qwen, Strata) |
+| --- | --- | --- | --- | --- |
+| Decode, short code | 26.5 t/s | 77.9 t/s | 60.6 t/s | 70.1 t/s |
+| Decode at ~30K | 25.9 t/s | 71.9 t/s | 58.9 t/s | 58.1 t/s |
+| Prefill, ~30K | 116 t/s | 2,923 and 1,064 t/s | 1,758 t/s | 1,564 t/s |
+| Prefill, 58K | 119 t/s | 1,090 t/s | 1,908 t/s | not measured |
+
+- Retrieval (`longctx.py`): 4/4 of the facts present at 30K, the missing one reported as missing; 5/5 at 106K in 95 s
+  (1,195 t/s prefill).
+- The prefill with the drafter varies almost threefold at the same size. Not explained yet.
+- **Speed only.** Code quality, coordination, vision and stability over hours are not tested on Basalt.
+- vLLM was ruled out: keeping only the hot experts on the card is still
+  [a proposal](https://github.com/vllm-project/vllm/issues/38256).
+- For Qwen, Basalt's
+  [community runs](https://github.com/jesdga95/basalt/blob/main/docs/community.md) include a near twin of this host
+  (RTX 5060 Ti, PCIe 3.0 x8, Xeon E5-2680 v4, but 171 GB RAM) with an ISTA IQ3_S pack: 1,764 t/s prefill at 16K,
+  60 t/s decode in conversation, 90 in structured output. A modest gain over Strata at most.
+
+**Next (planned for 2026-12-21, needs the family chat down for up to 2 h 30 min):** the cvtask with Opus plan v2 on
+Basalt, through the fixed drivers. Compare with production's 48 min and 9.5. The launch script is not written yet.
+
+**Host change:** `vm.swappiness=10` in `/etc/sysctl.d/99-swappiness.conf` (was 60). Swap stays on as a safety net.
+
+**Disk:** 105 GB free. Candidates to delete, waiting for the user's decision: the 44 GB core dump, the pip (21 GB) and
+apt (5.4 GB) caches, Flint (22.6 GB), gpt-oss-20b (12.1 GB) and the llama.cpp Mistral GGUF (53.4 GB). Deleting the
+Coder frees only ~30 GB, because its part 2 is a hard link to production's.
