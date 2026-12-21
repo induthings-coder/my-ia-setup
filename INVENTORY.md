@@ -1,3 +1,5 @@
+> **Update 2026-12-21.** Default local model: `mistral.service` (container `mistral`, image `basalt:0.10.0`, `mistral5-nano`, 262,144 tokens, `127.0.0.1:8080`), ~13.2 GB VRAM and ~8.6 GB RAM available once loaded. `strata.service` is installed but disabled; `ai-mode strata` starts it. ccr config: `config.json.mistral`.
+
 > **Superseded in part, 2026-11-29.** The P100 and GT 730 are gone: one MSI GeForce RTX 5060 Ti 16 GB (`10de:2d04`, Blackwell, compute capability 12.0) at PCI `03:00.0` drives both the desktop and CUDA, on the 580.178.04 **open** kernel module (`linux-modules-nvidia-580-server-open`) with `nvidia-drm modeset=1`. The link runs at PCIe Gen3 x8, the most this board gives the card (~6.9 GB/s host to device measured). The OS is **Ubuntu 26.04.1 LTS** (release upgrade on 2026-11-28), kernel 7.0.0-44. `fix-gpu.service` is disabled and `99-hide-p100-from-desktop.rules` is removed, so the NVIDIA driver layout, Xorg and GDM sections below describe the old hardware. The release upgrade moved the static-IP netplan file to `/etc/netplan/01-network-manager-all.yaml.dpkg-backup`, and the host fell back to DHCP (`192.168.1.141`) until that file was restored. It also disabled the CUDA and `nvidia-container-toolkit` apt sources (`*.list.disabled`). Strata runs the image `strata:sm120-vision`.
 
 > **Snapshot from 2026-05-04; superseded in part.** As of 2026-11-07: 64 GB RAM (4x16 GB), kernel 7.0.0-42, NVIDIA 580.178.04 (`-server` packages), Open WebUI 0.13.0 on the Docker bridge with the volume `open-webui-data`, and the Strata trial described in `CLAUDE.md`. The boot entry `Ubuntu` carries CPU isolation for `vision-ad` (`isolcpus` on 12-17 and 30-35), and `Ubuntu AI (no CPU isolation)` in `/etc/grub.d/40_custom` does not. `ai-backup` does not include model weights, contrary to the recovery notes below.
@@ -374,7 +376,7 @@ environment variables.
 | `Qwen2.5-14B-Instruct-Q4_K_M.gguf` | 8.4 GB | gpu-heavy, opt-in |
 | `google_gemma-3-4b-it-Q5_K_M.gguf` + `mmproj-google_gemma-3-4b-it-f16.gguf` | 2.7 GB + 0.8 GB | gpu group, vision |
 | `DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf` | 4.4 GB | cpu group |
-| `Qwen3.6-27B-UD-Q3_K_XL.gguf` | 14 GB | unused; experimental |
+| `Qwen3.6-27B-UD-Q3_K_XL.gguf` | - | deleted 2026-12-21 (unused) |
 | `mmproj-google_gemma-3-4b-it-bf16.gguf`, `…-f32.gguf` | 0.8 / 1.6 GB | unused alternates |
 | `mistral-7b/`, `mistral-v0.3/`, `llama-70b/` | dirs | deleted on 2026-12-20 |
 

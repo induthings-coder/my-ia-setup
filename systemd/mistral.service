@@ -1,0 +1,17 @@
+[Unit]
+Description=Basalt inference engine with Mistral 5 Nano, local coding model (container: mistral)
+Wants=nvidia-persistenced.service
+After=docker.service nvidia-persistenced.service
+Requires=docker.service
+# Each of them needs the whole GPU (RTX 5060 Ti 16 GB).
+Conflicts=strata.service llama-swap.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/docker start mistral
+ExecStop=/usr/bin/docker stop -t 60 mistral
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target

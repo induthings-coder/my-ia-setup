@@ -577,11 +577,71 @@ left**:
   (RTX 5060 Ti, PCIe 3.0 x8, Xeon E5-2680 v4, but 171 GB RAM) with an ISTA IQ3_S pack: 1,764 t/s prefill at 16K,
   60 t/s decode in conversation, 90 in structured output. A modest gain over Strata at most.
 
-**Next (planned for 2026-12-21, needs the family chat down for up to 2 h 30 min):** the cvtask with Opus plan v2 on
-Basalt, through the fixed drivers. Compare with production's 48 min and 9.5. The launch script is not written yet.
+**Next:** done on 2026-12-21, see "Decision day 2026-12-21".
 
 **Host change:** `vm.swappiness=10` in `/etc/sysctl.d/99-swappiness.conf` (was 60). Swap stays on as a safety net.
 
 **Disk cleanup (2026-12-20, approved by the user):** 105 GB free before, 301 GB after. Deleted: the core dump, the pip
 and apt caches, Flint, gpt-oss-20b, the llama.cpp Mistral GGUF, `llama-2-70b` and both `mistral-7b` versions. The
 download scripts (`dl-ggml.sh`, `dl-mistral5-nano.sh`) are kept.
+
+## Decision day 2026-12-21
+
+**Decision:** Mistral 5 Nano on Basalt is the local coding model, inside Claude Code, under plans written by Opus 5.5.
+The user dropped Aider and OpenCode. Deployment: `CLAUDE.md`, "Current layout".
+
+All Mistral runs: Basalt 0.10.0, 262,144-token server, no engine crash of its own, no swap used. Harness:
+`~/strata-poc/bench/cc/run_cc.sh` (one fresh `claude -p` per step, straight to `:8080`, auto-compact at 150K, automatic
+gate, up to 3 tries, one commit per accepted step). Results: `~/strata-poc/bench/{decide,cc}-2026-12-21/`. Scores come
+from the same adversarial evaluator (Opus) as the earlier ones.
+
+| Task | Model, harness | Time | Hidden tests | Rejected runs | Score |
+| --- | --- | --- | --- | --- | --- |
+| cvtask, Opus plan v2 | Mistral, Aider | 24.7 min | 49/49 | 0 of 6 | 9.0 |
+| cvtask, Opus plan v2 | Mistral, Claude Code | 33.6 min | 49/49 | 0 of 6 | 9.0 |
+| cvtask, Opus plan v2, repeat | Mistral, Claude Code | 36.9 min | 49/49 | 0 of 6 | 9.5 |
+| cvtask, Opus plan v2 | Qwen IQ3_XXS on Strata, Claude Code | 155.8 min | 49/49 | 4 of 10 | 9.5 |
+| ctx1m2 reduced (~150K) | Mistral, Aider | 41 min | 48/48, audit 29/29 | 0 of 6 | 9.5 |
+| 24-step relay (`long24`) | Mistral, Claude Code | 3 h 13 min | 64/65 | 2 of 34 | 8.5 |
+| the same after one more fixer pass | Mistral, Claude Code | +8 min | 64/65 | 3 of 36 | 9.0 |
+| `run.sh` easy / hard | Mistral, Claude Code | 206 s / 1,221 s | 7/7, 22/22 | - | - |
+
+Cancelled when the user dropped Aider: a second Aider cvtask (stopped in step 2), a second 150K run, the Qwen control on
+Aider, and the ~775K task.
+
+**24-step relay.** 1,781 lines of code, 3,700 of tests. In step 8 the engine and the agent were killed on purpose; the
+engine was back in 45 s and the run resumed after the last accepted step. Peak context 86K when coding, 113K when
+reviewing. Agent time: steps 99 min, reviews 59, fixes 15. The one failing hidden test passes `align` as the string
+`"lr"`, which Mistral rejects; the evaluator considers the spec ambiguous there.
+
+**Coordinator bug (mine, fixed the same day).** `git checkout -- .` after each review restored the committed `REVIEW.md`, so
+reviews 2-4 reached the fixer as copies of review 1. The real texts were recovered from the logs: review 2 found
+nothing, 3 found one defect and 4 found two; a later pass fixed all three. The fix was checked on a small repo and in
+that pass, **not in a full relay**, so fault-free coordination is still not proven.
+
+**1M window.** Fits (1,048,576 tokens). 5/5 facts found in a 675K-token prompt, 19.7 min in total (~586 t/s); decode
+51-56 t/s against 72-78. This tests retrieval, not coding. Keep the server at 262K and agents at 150K or less.
+
+**Defects found by the evaluator in the relay code:** the CLI replaces its output file, so an existing 0644 file becomes
+0600 and a symlink becomes a file; an iterable guard is written about a dozen times against the spec's "no second
+version" rule, and no review noticed; a recipe built from a set gets an identity that depends on hash order.
+
+**What this does not show:**
+
+- That Mistral writes better code than Qwen: the cvtask is at its ceiling, and Qwen's module is as good.
+- That Mistral is 4-5 times faster under equal limits. Qwen had one run, a smaller window (110K against 150K), wrote
+  3-4 times more output and compacted 13 times. Three of its four rejections were announce-and-stop endings.
+- Handling of late spec changes: every agent saw the whole spec, amendments included, from the start.
+- Dependable self-review, work without a detailed plan, C++ or CUDA, vision input, or stability over days.
+
+**Observed habits:** the fixer renames tests that the hand-off already lists (caught by the gate both times). The reviewer
+invoked Claude Code's `/code-review` skill by itself in review 1, which took 19 min. RAM available fell to 4.9 GB in the
+morning queue and 8.2 GB in the afternoon one; avoid heavy programs while the model runs.
+
+**Open items:** a real task of the user as the final test; a coordinator for the user's own projects (`run_cc.sh` only knows the
+two benchmark tasks); amendments revealed only at their step; the 2.4002 mm pair in the ctx1m2 hidden tests (the
+evaluator confirmed that `mis-red1` merges it); rotation of the Strata API key, which Basalt and ccr also use.
+
+**Disk cleanup (2026-12-21, approved by the user), about 43 GB:** deleted the Coder model (`ISTA-CODER-IQ1_M`) with its containers
+`strata-coder` and `strata-coder-1m`, `Qwen3.6-27B-UD-Q3_K_XL.gguf`, and the two ccr logs of 2026-11-29 (they held the
+router key in plain text; no other ccr log does, checked). `~/strata-poc/models/download-candidates.sh` is kept.

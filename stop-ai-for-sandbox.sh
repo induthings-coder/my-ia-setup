@@ -21,9 +21,9 @@ docker stop open-webui 2>/dev/null && echo "open-webui stopped" || echo "open-we
 say "Stopping ccr.service (Claude Code router)"
 sudo systemctl stop ccr
 
-say "Stopping the local model server (llama-swap or Strata)"
+say "Stopping the local model server (llama-swap, Strata or Mistral)"
 sudo systemctl stop llama-swap
-sudo systemctl stop strata 2>/dev/null || true
+sudo systemctl stop strata mistral 2>/dev/null || true
 
 say "Reaping any stray llama-server processes"
 if pgrep -x llama-server >/dev/null; then
@@ -46,8 +46,8 @@ fi
 say "Verifying GPU is clean"
 
 echo "Services (nvidia-persistenced should stay active):"
-systemctl is-active nvidia-persistenced llama-swap strata ccr | \
-    paste -d' ' <(printf 'nvidia-persistenced:\nllama-swap:\nstrata:\nccr:\n') -
+systemctl is-active nvidia-persistenced llama-swap strata mistral ccr | \
+    paste -d' ' <(printf 'nvidia-persistenced:\nllama-swap:\nstrata:\nmistral:\nccr:\n') -
 
 echo
 echo "P100 memory / utilisation:"
@@ -73,4 +73,4 @@ fi
 
 echo
 echo "Restore AI later with:"
-echo "  sudo systemctl start ccr && docker start open-webui && ai-mode \$(systemctl is-enabled --quiet strata && echo strata || echo classic)"
+echo "  sudo systemctl start ccr && docker start open-webui && ai-mode mistral   # or strata, classic"

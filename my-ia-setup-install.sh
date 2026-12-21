@@ -670,6 +670,7 @@ host_paths=()
 for path in \
   etc/systemd/system/llama-swap.service \
   etc/systemd/system/strata.service \
+  etc/systemd/system/mistral.service \
   etc/systemd/system/llama-swap.service.d \
   etc/systemd/system/nvidia-persistenced.service.d \
   etc/systemd/system/ccr.service \
