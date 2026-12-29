@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Create the production container "mistral": Mistral 5 Nano (MXFP4) on Basalt, 262,144-token window, loopback only.
+# Create the production container "mistral": Mistral 5 Nano (MXFP4) on Basalt, 262,144-token window, loopback and the Docker bridge (172.17.0.1, for Open WebUI), never the LAN.
 # The benchmark scripts use another container ("basalt") and another data folder, so they cannot change this one.
 # Start and stop it with ai-mode, not with docker.
 set -euo pipefail
@@ -13,4 +13,4 @@ J
 docker create --name mistral --gpus all --ulimit memlock=-1:-1 --ulimit core=0 --read-only --tmpfs /tmp \
   --cap-drop ALL --security-opt no-new-privileges --pids-limit 2048 \
   -v "$ROOT/data-prod:/data" -v "$HOME/strata-poc/models/basalt-mistral5:/models:ro" -v "$ROOT/secrets:/run/secrets:ro" \
-  -p 127.0.0.1:8080:8080 basalt:0.10.0 --api-key-file /run/secrets/api_key
+  -p 127.0.0.1:8080:8080 -p 172.17.0.1:8080:8080 basalt:0.10.0 --api-key-file /run/secrets/api_key
