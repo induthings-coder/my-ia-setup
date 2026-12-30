@@ -1,0 +1,6 @@
+# Local Mistral-only v0.12.0 build cache, used exclusively in the lab.
+FROM 46cd741c13a9 AS builder
+COPY src/program/serve/slot_window.cpp src/program/serve/coder_mtp.hpp /opt/basalt/src/program/serve/
+RUN touch src/program/serve/slot_window.cpp && UV_PYTHON=/usr/bin/python3 UV_PYTHON_PREFERENCE=only-system UV_PYTHON_DOWNLOADS=never cmake --build build -j1
+FROM basalt:0.12.0
+COPY --from=builder /opt/basalt/bin/ /opt/basalt/bin/

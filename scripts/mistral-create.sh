@@ -6,10 +6,11 @@ set -euo pipefail
 ROOT="$HOME/strata-poc/basalt"
 CONTEXT="${CONTEXT:-262144}"
 IMAGE="${IMAGE:-basalt:0.12.0}"   # 0.10.0 until 2026-12-30
+VRAM_RESERVE_MIB="${VRAM_RESERVE_MIB:-2048}"   # VRAM left free for the desktop and browser (since 2026-12-30)
 docker container inspect mistral >/dev/null 2>&1 && { echo "container mistral already exists; remove it first to recreate it" >&2; exit 1; }
 mkdir -p "$ROOT/data-prod"; chmod 700 "$ROOT/data-prod"
 cat > "$ROOT/data-prod/basalt_config.json" <<J
-{ "version": 2, "models": [{ "model": "/models/Mistral-5-Nano-Preview-MXFP4.basalt", "alias": "mistral5-nano", "gpu": 0, "max-context": $CONTEXT, "fit-max-tokens": true }], "server": { "port": 8080 } }
+{ "version": 2, "models": [{ "model": "/models/Mistral-5-Nano-Preview-MXFP4.basalt", "alias": "mistral5-nano", "gpu": 0, "max-context": $CONTEXT, "fit-max-tokens": true }], "engine": { "vram-reserve-mib": $VRAM_RESERVE_MIB }, "server": { "port": 8080 } }
 J
 docker create --name mistral --gpus all --ulimit memlock=-1:-1 --ulimit core=0 --read-only --tmpfs /tmp \
   --cap-drop ALL --security-opt no-new-privileges --pids-limit 2048 \

@@ -1,0 +1,14 @@
+import random
+r=random.Random(826)
+for _ in range(500):
+ a=[(r.randrange(-30,30),r.randrange(-30,30)) for _ in range(r.randrange(20))]
+ l,h=r.randrange(-25,15),r.randrange(-15,25)
+ e=[]
+ for x in range(l,h):
+  if any(s<=x<t for s,t in a):continue
+  if e and e[-1][1]==x:e[-1]=(e[-1][0],x+1)
+  else:e.append((x,x+1))
+ orig=a[:]
+ assert gaps(a,l,h)==e and a==orig and gaps(iter(a),l,h)==e
+assert gaps([(0,3)],-10**15,10**15)==[(-10**15,0),(3,10**15)]
+print('501/501')

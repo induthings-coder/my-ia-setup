@@ -1,0 +1,6 @@
+FROM 46cd741c13a9 AS builder
+COPY src/models/mistral5/experts.cpp src/models/mistral5/session.cpp src/models/mistral5/session_mtp.cpp src/models/mistral5/session_internal.hpp src/models/mistral5/coder_stats.hpp /opt/basalt/src/models/mistral5/
+COPY src/program/serve/slot_window.cpp /opt/basalt/src/program/serve/
+RUN touch src/models/mistral5/session_internal.hpp src/models/mistral5/experts.cpp src/program/serve/slot_window.cpp && UV_PYTHON=/usr/bin/python3 UV_PYTHON_PREFERENCE=only-system UV_PYTHON_DOWNLOADS=never cmake --build build -j1
+FROM basalt:0.12.0
+COPY --from=builder /opt/basalt/bin/ /opt/basalt/bin/

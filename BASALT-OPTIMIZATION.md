@@ -1,0 +1,451 @@
+# Optimización de Basalt para programación local
+
+## Estado al cierre del 30 de diciembre de 2026
+
+**Producción sigue en Basalt 0.12.0 con contexto de 262 144 tokens y reserva de 2048 MiB para el escritorio.** El script [mistral-create.sh](scripts/mistral-create.sh) escribe la reserva al crear el contenedor. Se puede ajustar mediante `VRAM_RESERVE_MIB`. El motor gestiona el perfil de expertos, el número de hilos y la especulación. Ninguna variante del laboratorio se desplegó.
+
+Se completaron tres ventanas de GPU. El perfil especializado, la matriz de hilos y la reducción adaptativa de borradores no demostraron una mejora reproducible del tiempo hasta obtener código correcto. En v3 la tasa media de Python subió un 2,2 % y el tiempo total aumentó un 5,1 %. No se alcanzó el objetivo de 135–150 tokens/s. Los [resultados](scripts/basalt-lab/results/2026-12-30/) incluyen métricas por solicitud, sin las respuestas del modelo.
+
+Las secciones siguientes conservan el orden histórico. Las autorizaciones se agotaron al cerrar cada ventana. Para otra prueba, priorizar tareas independientes, mantener la misma capacidad por capa y comparar tiempos hasta una solución validada.
+
+## Auditoría inicial · 30 de diciembre de 2026
+
+**Decisión provisional.** Mantener la configuración actual. Primero medir el tiempo de entrega de código correcto con la reserva de escritorio. Basalt ya prioriza expertos y ajusta su residencia durante la generación. La pregunta es cuánto mejora un perfil de programación tanto al arrancar como tras varias peticiones.
+
+Alcance de esta revisión: lectura del código, configuración, cabecera del perfil y métricas existentes. Sin llamadas de inferencia, compilaciones, reinicios ni cambios en producción. No se ha medido todavía una variante especializada.
+
+## Entorno y referencias
+
+- Servidor con Xeon E5-2695 v4, 64 GB RAM y RTX 5060 Ti de 16 GB compartida con el escritorio, PCIe 3.0 x8.
+- Contenedor activo `mistral`, imagen `basalt:0.12.0`. Mistral 5 Nano MXFP4 con alias `mistral5-nano`. Ver [inventario](INVENTORY.md), [configuración del equipo](CLAUDE.md) y [creación del contenedor](scripts/mistral-create.sh).
+- Configuración leída en `~/strata-poc/basalt/data-prod/basalt_config.json`. GPU 0, contexto 262 144, `fit-max-tokens=true`, `vram-reserve-mib=2048`. Conservar esta reserva porque el navegador perdió fluidez con menos margen. Sin perfil ni ventana especulativa explícitos.
+- Árbol local auditado en `~/strata-poc/basalt/v0.12.0`, etiqueta [v0.12.0](https://github.com/jesdga95/basalt/tree/09a63c28966a905ba28752d74fd99a7ce970c961). Las rutas de código siguientes parten de ese directorio. Se verificó la etiqueta de la imagen activa, sin cotejar su binario con una recompilación.
+
+## Qué demuestran las mediciones disponibles
+
+| Fuente | Observación | Límite |
+|---|---|---|
+| Prueba aislada 0.12.0 con reserva predeterminada de 512 MiB | 120,09 tokens/s de media en tres respuestas Python. Las tres y una llamada a herramienta pasaron los mismos 501 casos | Una sola función. La tasa incluye razonamiento. No representa una sesión completa de Claude Code |
+| Misma prueba, entrada larga | Primer token a los 34,9 s con 152 110 tokens | Una operación aritmética tras texto de relleno mide latencia, no comprensión del repositorio |
+| [Registro de producción](CLAUDE.md), reserva de 2048 MiB aplicada al arrancar | 115 tokens/s en una medición | Entradas distintas. No se puede atribuir a la reserva la diferencia frente a 120,09 |
+| [cvtask histórico](LOCAL-QUALITY.md), 0.10.0 con Claude Code y plan v2 | 49/49 en 33,6 y 36,9 min, valoración 9 y 9,5 | Referencia histórica. Falta repetir con 0.12.0 y la reserva actual |
+
+En el registro temporal de la comparación anterior, las tres respuestas Python mostraron aciertos del 63,0 al 65,4 %, aceptación de borradores del 62 al 66 % y `pcie=0.0%`. En cuatro respuestas recientes del servicio con salida, los aciertos fueron del 50,0 al 58,1 % y el indicador PCIe también marcó 0,0 %. Las peticiones de producción no están clasificadas por tarea. No se comparan como grupos equivalentes.
+
+## Recorrido del código
+
+### 1. Perfil al arrancar
+
+- `src/models/mistral5/adapter.cpp:32-37` documenta el perfil mixto incluido, creado con 28 entradas de conversación, código y prosa, 512 tokens por entrada con selección voraz. `src/program/generate/adapter.cpp:394-405` resuelve el perfil y `src/models/mistral5/model.cpp:693-705` lo entrega al gestor de expertos.
+- La cabecera de `data/profiles/mistral5-72x512.prof` contiene cinco enteros de 32 bits. Se leyó versión 1, 29 bloques, 512 expertos por bloque, 14 848 posiciones y 14 848 pares ordenados. Los 29 bloques incluyen 28 MoE y uno de predicción de varios tokens (MTP). El 72 del nombre no es la dimensión que debe usar un generador de perfiles. Ver `src/core/expert_cache.cpp:38-86`.
+- El parámetro `expert-profile` permite probar otro orden inicial sin tocar los pesos. El esquema `docs/configuration/basalt_config.schema.json:147,238-239` limita el guardado automático a otras familias. El cargador de Mistral no activa el conteo persistente de `src/core/expert_tier.cpp:572`. No confiar en `expert-profile-save` para crear el perfil de Mistral en esta versión.
+
+### 2. Adaptación durante la generación
+
+- `src/models/mistral5/pack.hpp:104-110` y `model.cpp:693-706` de la misma carpeta fijan pesos de capacidad por bloque y parámetros de admisión y sustitución. Valores actuales: `kAdmitUses=2`, `kClaimsPerRow=128`, `kVictimHalfLife=256` y `kAdmitMargin=2`. No son cuatro opciones del servidor.
+- `src/models/mistral5/experts.cpp:368-415` agrupa identificadores únicos por capa y ventana, consulta residencia, cuenta copias temporales, promueve si procede y actualiza las marcas de uso. Ver también `src/core/expert_tier_lookup.cpp:188-258` y `src/core/expert_tier_promo_stage.cpp:151`. Contar consultas únicas sobre esta ruta no equivale a contar activaciones por token.
+- La caché KV y las copias de expertos comparten espacio. Una entrada larga puede desplazar copias. Separar lectura inicial y generación, e incluir sesiones largas. Ver `docs/models/mistral5.md:162-181`.
+
+### 3. Qué significan los contadores
+
+En una GPU, `src/models/mistral5/session_decode.cpp:239-246` añade los aciertos de copias temporales. Según `include/basalt/core/expert_tier.hpp:355-361` y `serve/service_finish.py:108-113`, el servidor calcula:
+
+- `hit = hits / lookups`. El denominador incluye consultas atendidas por CPU. Un fallo de caché no implica copiar el experto entero a la GPU.
+- `pcie = offloaded / (lookups + offloaded)`. Cuenta rutas clasificadas como transferidas, no bytes ni tiempo de espera del bus. El 0,0 % mostrado no excluye otras transferencias, promociones ni tráfico al leer la entrada.
+
+**No se ha demostrado saturación PCIe.** Antes de modificar CUDA, correlacionar el tráfico real en ambos sentidos, la actividad de CPU, la aceptación MTP y los tiempos por fase. Separar la instrumentación de las mediciones cronometradas, como indica `docs/configuration/diagnostics.md:58`.
+
+## Próximos experimentos, por orden
+
+1. **Referencia reproducible.** En un contenedor de prueba con datos independientes, mismos pesos de solo lectura y reserva de 2048 MiB desde el arranque, repetir el plan v2 de cvtask con Claude Code. Registrar tiempo hasta superar las pruebas, reintentos, herramientas inválidas, pruebas ocultas y revisión de calidad. La GPU es compartida. Programar la prueba por separado sin competir con producción.
+2. **Primero configuración.** Comparar `spec=4` (predeterminado, tres borradores), 3, 2 y 0 (sin MTP) según `docs/models/mistral5.md:286-295`. Usar las mismas entradas y límites, alternar el orden, separar arranque y caché caliente y repetir al menos tres veces. Registrar mediana y rango de tiempo al primer token, tiempo total, tokens generados, aceptación, aciertos, RAM, VRAM y swap. Probar contextos cortos y de 30K, 60K y 150K. Al desactivar MTP cambia también el espacio disponible.
+3. **Perfil de programación.** Si hay margen, recoger en una compilación aislada histogramas por capa y experto antes de deduplicar, distinguiendo filas aceptadas, borradores y fase de lectura. Comprobar cobertura del bloque MTP y rutas que omiten la consulta. No registrar texto, código ni claves. Comparar el orden aprendido con el de fábrica en repositorios distintos de los usados para construirlo. Mantener la misma política adaptativa y la misma ventana MTP en ambos grupos.
+4. **Criterio de adopción.** Exigir calidad igual o superior, 49/49 en cvtask y tiempo de entrega igual o menor frente a la referencia actual. Confirmar con una tarea real y revisión de mantenibilidad. Descartar mejoras de tokens/s que introduzcan regresiones o afecten al escritorio. No promover una variante por una sola ejecución.
+
+### Cobertura solicitada
+
+- Python para IA generativa y visión artificial, con preparación de datos, inferencia, pruebas de formas y precisión numérica.
+- C, C++ y CUDA con verificaciones de límites, memoria y comparación frente a una implementación de referencia.
+- Next.js, JavaScript, HTML5 y CSS con componentes, accesibilidad y comprobaciones de interfaz.
+- Bash, PowerShell y SQL con casos de error, idempotencia y datos de prueba aislados.
+
+Cruzar esos grupos con lectura de repositorios, depuración, edición de varios archivos y llamadas a herramientas. No se han fijado porcentajes por lenguaje. El primer objetivo es determinar si una única distribución especializada supera al perfil mixto. La poda y el entrenamiento de LoRA quedan fuera de esta fase.
+
+## Segunda auditoría · 30 de diciembre de 2026
+
+**Decisión.** Medir primero verificación especulativa y prefill. Mantener el perfil de programación como experimento único. Un perfil cambia dónde se ejecuta el cálculo, sin enseñar programación al modelo. Incluso con los mismos pesos, una ruta numérica distinta o borradores distintos pueden cambiar la salida.
+
+### Estado y referencia pasiva con reserva de 2048 MiB
+
+Comprobados con inspect, systemctl, nvidia-smi y lectura selectiva del JSON. Servicio activo, contenedor en ejecución desde 12:05:13 UTC, ID de imagen coincidente con la etiqueta (prefijo cc419d65d934), /models de solo lectura, pack de 59 214 119 810 bytes. GPU 16 311 MiB, libres 3080 MiB en una instantánea. Configuración de disco coincidente con la auditoría inicial. No se comprobó el hash de los pesos ni se auditó el binario. El árbol de Basalt está en 09a63c28 con Dockerfile.test sin seguimiento. En este proyecto ya estaban modificados CLAUDE.md y scripts/mistral-create.sh y sin seguimiento este documento. Solo se ha ampliado el documento y añadido scripts/basalt-lab.
+
+Registros desde ese arranque, dos respuestas con todos los campos y otra sin generación. Sin peticiones nuevas ni lectura del contenido de conversaciones para clasificar la tarea.
+
+| Entrada / reutilizados | Salida | t/s publicados | TTFT s | Aceptación | Hit | PCIe lógico |
+|---|---:|---:|---:|---:|---:|---:|
+| 22 / 0 | 39 | 40,5 | 0,3 | 49 % | 58,1 % | 0,0 % |
+| 32 / 0 | 653 | 114,7 | 0,2 | 75 % | 53,0 % | 0,0 % |
+
+La salida más rápida tuvo menor hit. Dos tamaños y aceptaciones distintos impiden inferir causalidad. No mezclar los totales persistentes entre arranques. Falta la referencia controlada de programación. Desde 114,7 hasta 135–150 se necesitaría reducir el tiempo por token un 15–24 % a longitud fija, cálculo orientativo sin predecir la mejora.
+
+### Evidencias adicionales de la revisión 09a63c28
+
+Rutas relativas al código de Basalt. Las condiciones descritas son ramas del código, no una traza de ejecución de esta GPU.
+
+- **Residencia.** src/core/expert_tier_ram.cpp:663–707, load_rank, base_counts_for y ext_counts_for. Se conserva el orden por capa. Intercalar las mismas listas de otra forma es un control negativo. La cifra de slots del fichero no fija la capacidad efectiva. El plan puede mantener bases uniformes y repartir copias elásticas ponderadas solo si la geometría y los lugares permanentes lo permiten. include/basalt/core/tier_policy.hpp:93–105 distingue RAM libre, capacidad, copias, ubicaciones principales y fichero. src/models/mistral5/model.cpp:690–707 aplica pesos de pack.hpp:104–110 (1,9 para MTP), descarta la última lista sin drafter y permite préstamos de 128 MiB. Medir capacidades por capa al inicio y tras crecer KV.
+- **Formato.** src/core/expert_cache.cpp:23–96 y 148–190. Cinco uint32 little endian, pares (bloque, experto) uint16 desde byte 20 y tabla inversa int32 desde byte 59 412 en este fichero. Índice bloque × 512 + experto, valor posición global desde cero, −1 si ausente en perfiles parciales. El lector comprueba dimensiones, límites, longitud mínima y duplicados, ignora versión y tabla. Nuestro validador exige v1 completa canónica. Se reconstruyeron exactamente los 118 804 bytes, SHA-256 cdf612de5557e82b5e2d85d77dc5cb4e9e4642aba41a73df6ec0a37d00ef89dd. adapter.cpp:32–37 acredita corpus y criterio de popularidad, sin especificar prompts, desempates ni recuento de rechazos. No se ha reproducido la receta original. src/program/generate/adapter.cpp:394–405 puede leer un guardado previo aunque no haya escritor activo para este modelo. Usar expert-profile explícito.
+- **Promoción.** experts.cpp:368–415 espera log_done y deduplica por capa y ventana antes de lookup. En src/core/expert_tier_lookup.cpp:168–175,215–270 se cuentan consultas incluso de filas descartadas. stamp_rows restaura las marcas anteriores y aplica recencia solo a filas conservadas. count_use se reinicia al segundo fallo y los usos se dividen por dos al cruzar 128 filas, las consultas a las 256 (tier_policy.hpp:18–32,88). El máximo de solicitudes es 128 por fila. expert_tier_promo_stage.cpp:151–176 exige origen apto, repetición y, en modo por uso, ventaja de dos sobre la víctima. expert_tier_fetch.cpp:42–84 favorece huecos, protege el uso actual en ese modo y combina frecuencia, recencia, tamaño y señales del prompt. Las copias retenidas pueden inhibir la promoción. experts_learn.hpp:14–60 ordena barreras de mezcla, lecturas y copias. Evitar adelantar una sustitución sobre memoria aún en uso.
+- **Decode.** session_forward.cpp:482–566,722 y experts.cpp:124–239. GPU calcula router, proyección latente, expertos locales y mezcla. Puede solapar atención y experto compartido con trabajos CPU agrupados por experto, cuantización de activación y resultados en memoria mapeada. Hay comunicación de activaciones, avisos y resultados incluso sin mover pesos. experts.cpp:659–673 copia D2H el registro de elecciones de 28 capas con alineación de 16 bytes por capa. Las promociones pueden copiar pesos H2D aparte. src/kernels/cpu/native_expert.cpp:522–529 ya selecciona MXFP4 AVX2 si encaja, con implementación en mxfp4_avx2_rows.inc. Antes de tocar SIMD medir espera del pool, ancho de banda RAM y distribución de filas por trabajo. Probar afinidad y trabajadores físicos frente a SMT en aislamiento.
+- **Prefill.** prompt_routed.cpp:137–187,289–375,398–409 copia elecciones y latentes D2H, estima el reparto usando tiempos observados, envía pesos seleccionados, índices y tablas H2D y recoge resultados CPU desde memoria fijada. Puede cambiar a copiar todos los ausentes. chosen_ antes de choices_.saw da el histograma de esa ruta antes de borrar IDs, sin cubrir otras rutas. prompt_products.cpp:156–167 especifica W4A8 con expansión a E4M3. Distinguir src/prefill/moe_mxfp8.cu del plan FP4 genérico moe_fp4.cu. En decode comprobar con trazas el despacho de router.cu, router_select.cuh y las rutas MXFP4 en src/kernels/cuda/ antes de modificar kernels. Medir espera, ocupación y solapamiento, validar paridad numérica, distribuciones y tests.
+- **Contadores.** include/basalt/core/expert_tier.hpp:355–363 da lookups = hits + cpu y offloaded = fetched + peer_hits. fetched aumenta en expert_tier_fetch.cpp:489 y expert_tier_direct.cpp:435,530. promote_pinned solicita claim diferido por otra ruta. session_decode.cpp:239–246 añade copy_hits al numerador. Una ventana totalmente residente puede sumar rutas directamente sin deduplicar. serve/service_finish.py:108–126 redondea fracciones a tres decimales, calcula file_reads/routed, reutilización y TTFT de servidor. serve/service_core.py:133–155 usa predicted_per_second o tasa de pared y aceptados/ofrecidos. No equivalen a bytes, coste crítico ni tokens útiles entregados. Faltan bytes por motivo, esperas, expulsiones, hit por fila y fase, y tiempo hasta pasar pruebas. En diagnóstico separado muestrear PCIe RX/TX del dispositivo con actividad de fondo de escritorio, eventos de copias CUDA y tráfico mapeado, CPU, RSS, VRAM y swap. No sumar copias solapadas como latencia.
+- **MTP.** adapter.cpp:108–109 y model.cpp:550–561 limitan borradores por spec−1, profundidad y máximo interno. session_mtp.cpp:279–285 y experts.cpp:543–548 permiten CPU en primer paso bajo condiciones (hasta 96 SM, menos del 75 % MTP en tarjeta, sin peer). Sin ring las contribuciones de RAM del borrador se omiten, según session_forward.cpp:541–551. experts.cpp:620–624 excluye MTP de promociones. Es plausible que aquí persista un beneficio de residencia incluso tras calentamiento. Para medirlo habría que contar los IDs efectivos tras moe_route, tanto w.ids como choices, por paso dentro del grafo y vaciar tras sincronizar. No leer solo el último buffer reutilizado. session.cpp:547–553 conserva un prefijo que incluye el ancla. El número de filas marcadas no es drafts_accepted. src/spec/controller.cpp:57–69 estima aceptación condicional por posición, sin evidencia suficiente de que gobierne esta ruta. docs/models/mistral5.md:286–295 permite en greedy ventanas por coincidencia de hasta 31 propuestas con spec 4 o 15 con 2/3. Separar copia repetitiva, muestreo y gramáticas. Medir tokens confirmados por segundo y coste por posición antes de plantear un límite dinámico.
+
+### Upstream consultado el 30 de diciembre
+
+Última etiqueta pública observada v0.12.0, anotada y resuelta al commit local. [Comparación fijada con main](https://github.com/jesdga95/basalt/compare/v0.12.0...a6767556a3da886d63cc9bfe3f8f0f07e57dd751), 224 commits por delante. Revisar por separado 98f35b39 (tiempos de copias por pasada), 542b52dc y 65d0fe1a (KV y presión de RAM), 72823878 (SDSA con pocas claves) y c25ca3cc (fallo de copia). e4a12b7c afecta al modo tensor. La [documentación de main](https://github.com/jesdga95/basalt/blob/a6767556a3da886d63cc9bfe3f8f0f07e57dd751/docs/configuration/index.md) sigue sin enumerar Mistral en expert-profile-save. La [incidencia 5302](https://github.com/jesdga95/basalt/issues/5302) trata del monitor con residencia completa, coherente con el bypass. Revisión de títulos y documentación, sin validar parches ni asumir que resuelvan este equipo.
+
+### Laboratorio independiente
+
+Desde scripts/basalt-lab, Python 3.11+ y g++ para la prueba. Estos comandos solo preparan copias y datos locales.
+
+```bash
+lab=$(mktemp -d)
+python3 -B profile_lab.py
+python3 -B test_lab.py
+python3 -B prepare.py "$lab/base"
+python3 -B prepare.py "$lab/trace" --trace
+python3 -B config.py "$lab/A" --spec 4
+python3 -B bench.py
+(cd "$lab/base" && python3 -B -m serve.config_check "$lab/A/basalt_config.json" --json)
+```
+
+prepare.py exporta el commit mediante git archive y copia el Dockerfile.test local (CUDA 13.4.3, cinco trabajos, fichero ajeno a Git). Revisar su diff y registrar hash antes de construir. Solo la copia trace cambia experts.cpp, experts.hpp, session_forward.cpp y añade trace.hpp. Crear después imágenes separadas basalt:0.12.0-coder y basalt:0.12.0-coder-trace desde base y trace con Dockerfile.test y BASALT_MODELS=mistral5;qwen4exp. Comparar primero la compilación limpia con la de referencia. Para A/B usar la misma imagen limpia. Contenedor nuevo, /data privado por ensayo, usuario 1000, pesos originales /models:ro, raíz de solo lectura, tmpfs temporal, sin privilegios, clave local independiente, publicar solo 127.0.0.1:18080. No montar data-prod ni secretos de producción. Ningún script invoca Docker ni servicios. No usar build.sh ni measure_mistral.sh existentes.
+
+Solo para diagnóstico con corpus sintético, un proceso, un slot y BASALT_CODER_TRACE=1, el recolector crea /data/windows.txt en exclusiva. Línea numérica con indicador de forward con head positivo, filas, k, máscara y elecciones por capa, fila y ruta. No contiene texto ni IDs de vocabulario. Proteger las trazas como datos derivados. Se lee el registro anterior en learn tras la barrera, sin copias CUDA nuevas. Quedan fuera MTP, prefill masivo, batch y bypass residente. head positivo aproxima verificación y puede incluir frontera de prompt. Una última ventana puede quedar pendiente y una fila sin marca no demuestra rechazo. Contrastar cobertura con contadores antes de entrenar. La escritura síncrona invalida tiempos.
+
+```bash
+# Después de la captura, con SLOTS igual a 28 capacidades reales separadas por coma
+python3 -B profile_lab.py --train "$lab/train/windows.txt" --holdout "$lab/valid/windows.txt" --slots "$SLOTS" --out "$lab/result"
+python3 -B config.py "$lab/B" --profile "$lab/result/coder.prof"
+python3 -B bench.py "$lab/runs.jsonl"
+```
+
+hist.json separa conservadas, sin marca y consultas únicas. coder.prof ordena por frecuencia conservada manteniendo empates, intercalado y bloque MTP originales. report.json incluye hashes y aciertos sobre consultas únicas, primeras 64 ventanas y resto, para caché fija y LRU de capacidad constante. Ninguna simula fielmente el motor. Solo sirven para filtrar hipótesis. El rechazo de trazas idénticas no detecta proyectos compartidos.
+
+**Pruebas realizadas.** Pasaron experts_learn_test, routed_split_test y decode_copies_test compilados individualmente con g++ -std=c++20 -Isrc -Iinclude desde el árbol Basalt y salida temporal. test_lab.py pasó dos pruebas de formato, corrupción, integración del escritor C++ aislado con 65 ventanas sintéticas, histogramas y simulación. Se verificaron las diferencias de ambos árboles y serve.config_check aceptó A y B con el perfil original como sustituto. bench.py validó una consulta correcta y rechazó cuatro incorrectas o prohibidas. Informe ensayado con 12 registros artificiales. No hay compilación CUDA, imagen creada, perfil entrenado real, comparación de rendimiento ni cvtask nuevo.
+
+### Protocolo pendiente de autorización
+
+1. Pactar ventana exclusiva y restauración del servicio. No competir con producción. Confirmar margen de RAM y disco, reserva 2048 y contexto 262144 en cada inicio. Abortar ante pérdida de fluidez, OOM, presión sostenida de swap, fallos de GPU o reducción del contexto. Mantener intactos contenedor, imagen y datos de producción.
+2. Congelar manifiestos por proyecto y familia de tareas antes de capturar. Entrenar solo con proyectos sintéticos de programación de la cobertura anterior. Validar en otros repositorios sin plantillas duplicadas. Reservar SQL de bench.py, cvtask v2, pruebas generales ES/EN, lógica, ciencia, matemáticas y tarea real para evaluación final. Mantener pruebas ocultas fuera del alcance del agente. No ajustar con sus resultados.
+3. Referencia con perfil original y spec 4. Comparar 3, 2 y 0 por separado. Fijar modelo, prompts, herramientas, versión de Claude Code, plan, semillas cuando proceda, límites y muestreo. Alternar AB/BA en al menos cuatro pares. Frío significa proceso nuevo y KV vacío, sin vaciar la caché del SO. Caliente significa calentamiento fijo y proceso persistente. Separar prefijo reutilizado de solicitud con KV nuevo y expertos calientes. Medir arranque aparte. Usar entradas cortas, 30k, 60k y 150k con edición verificable y registrar tokens efectivos. Luego comparar perfiles manteniendo spec y política. Medir también sesiones prolongadas y evolución por cuartiles.
+4. bench.py imprime la consigna SQL. Evaluar solo respuestas sintéticas en entorno aislado. SQLite en memoria con autorización restringida y límite de operaciones, 32 conjuntos deterministas. JSONL por condición fija con variant A/B, cache cold/warm, rep entero, sql, wall_s, ttft_s, tps, vram_mib, ram_mib y swap_mib (picos). El informe exige tres pares completos como mínimo y muestra mínimo, mediana, máximo y diferencia emparejada si todo pasa. No ejecuta llamadas al servidor. Conservar además fallos, reintentos, herramientas, aceptación, tiempos de prefill y decode, contexto reutilizado y tiempo acumulado hasta solución correcta.
+5. Descartar especialización si se diluye en caliente sin reducir tiempo de entrega o si empeora la calidad. Exigir 49/49, revisión ciega de mantenibilidad ≥9,5/10, controles generales y estabilidad. Si hay variación alta, ampliar repeticiones. No separar perfiles por lenguaje sin evidencia en validación independiente.
+
+| Prioridad | Ensayo | Beneficio potencial | Dificultad / riesgo | Evidencia actual |
+|---|---|---|---|---|
+| 1 | Ventana especulativa y reutilización de prefijos | Alto en ciclos de herramientas | Baja / bajo | Rutas y aceptación variable, efecto sin aislar |
+| 2 | Reparto de prefill y presión KV, comparar upstream | Alto con repositorios largos | Media / medio | Copias y préstamos confirmados por código |
+| 3 | Perfil único por capa | Medio al inicio, incierto en caliente | Media / bajo con control funcional | Formato validado, sin trazas reales |
+| 4 | Residencia MTP y coste de cada propuesta | Posible efecto persistente | Alta / medio | MTP sin promociones, contribución RAM condicional |
+| 5 | Pool AVX2, admisión y sustitución | Condicionado a espera CPU y rotación | Media / medio | Agrupación y SIMD ya presentes |
+| 6 | CUDA, fusión y planificación de copias | Desconocido hasta perfilar | Alta / alto | Sin medición de saturación ni kernel dominante |
+
+## Ventana experimental autorizada · 30 de diciembre de 2026
+
+El usuario autorizó la construcción de dos imágenes y la interrupción temporal para pruebas GPU. Esta autorización corresponde a esta ventana. Los experimentos usan exclusivamente el equipo local. No se modifican el JSON, la imagen, el contenedor, el servicio ni los pesos de producción. Los reinicios de producción pasan por systemd.
+
+### Construcción y controles
+
+- Se encontró la capa de compilación local 46cd741c13a9, paso 7 de build-0.12.0.log. Su CMakeCache confirmó **solo mistral5**. Se corrigió la previsión de incluir qwen4exp. Coincidieron los hashes de experts.cpp, experts.hpp y session_forward.cpp frente al commit 09a63c28.
+- [Dockerfile incremental](scripts/basalt-lab/Dockerfile.incremental) reutiliza los objetos CUDA y recompila C++ con dos trabajos, red deshabilitada y 4 GiB como límite. Tras prepare.py para ambas copias, desde cada copia se usa DOCKER_BUILDKIT=0 docker build --network none --memory 4g --memory-swap 4g -f Dockerfile.incremental -t ETIQUETA . con etiqueta libre. Requiere la misma capa local y la misma base comprobadas. Las imágenes ya construidas son basalt:0.12.0-coder (e84eca39378b) y basalt:0.12.0-coder-trace (ac39b9fa658f). Ambas usan como etapa final la imagen original cc419d65d934.
+- El ejecutable recompilado de control declara 09a63c2896-dirty. git diff del constructor de control contra HEAD dio 772 rutas, todas de docs, retiradas por el Dockerfile antes del segundo estampado. SHA-256 del ejecutable original 24d958df78de21802f97bbb0583c46b9e4d0d8eec3f3c00d787c7c70eef439d7 y del control 7504e33d6d908c30784a92d4e7cb159b6ff5a3bd36b034d5c4bbf117ea1a076f. Se midió también la imagen original en aislamiento.
+- Datos privados temporales en /tmp/coder.vE70yaZu. Para cada caso config.py crea un /data nuevo con un solo slot, 262144 tokens, fit, 2048 MiB y spec explícito. Pesos /models:ro, clave independiente temporal de solo lectura y puerto 127.0.0.1:18080, raíz de solo lectura y sin capacidades. La unidad transitoria de usuario tiene trampa de restauración y límite de 55 minutos. No reproducir la interrupción sin nueva autorización.
+- [Cliente](scripts/basalt-lab/experiment.py) por SSE local, temperatura 0, sin cambiar otros valores de muestreo. wait_ready.py espera loaded, autenticación activa y contexto correcto. Se cronometra desde que se envía la solicitud hasta el cierre del flujo. TTFT incluye razonamiento o llamada a herramienta. Tasa cliente = (salida − 1) / tiempo desde el primer delta hasta el cierre. Excluye carga de pesos y tests. Cada code0 es la primera solicitud de un proceso cargado, sin el calentamiento aritmético de la prueba de 512 MiB. code1 y code2 corresponden al proceso caliente con distinta etiqueta Trial y sin prefijo KV reutilizado. No equivalen a repetir una petición con KV caliente.
+- Se reutilizaron la consigna histórica, los tres Trial, la llamada write_file y los [501 casos](scripts/basalt-lab/checks_gaps.txt) de /tmp/basalt-test.NX00VPtU. Python generado se ejecuta en contenedores efímeros sin red, GPU ni montajes, con raíz de solo lectura y límites de memoria, CPU, procesos y tiempo. La prueba SQL usa el evaluador local. Las entradas largas reproducen el relleno histórico y la multiplicación, sin entrenar con esos textos. Se guardan hashes de solicitudes y respuestas finales, sin sus contenidos en el informe. No se ha medido cvtask ni la calidad de un agente completo.
+- monitor.py muestrea con paso aproximado de un segundo. anon es memoria anónima del cgroup del contenedor. VRAM y swap son globales del host. nvidia-smi dmon -s t se inició durante la carga del recolector, después de la referencia original. [Informe](scripts/basalt-lab/report.py) agrupa por segundo, toma medianas RX/TX en MB/s y excluye un segundo junto a cada frontera del TTFT. Sin muestras suficientes se deja en blanco. La GPU comparte escritorio, los contadores no integran bytes ni identifican el origen de cada copia.
+
+### Perfil real y contraste offline
+
+[Perfil candidato](scripts/basalt-lab/results/2026-12-30/coder.prof), [histogramas](scripts/basalt-lab/results/2026-12-30/hist.json) y [simulación](scripts/basalt-lab/results/2026-12-30/report.json). Desde scripts/basalt-lab ejecutar python3 -B replay.py para reconstruir el perfil en memoria solo con los conteos y verificar su igualdad binaria. test_lab.py sigue pasando. SHA-256 c24fc62ab5c5f3df425db7f9fa893a891defc363d93c21496f44ae4602712c06.
+
+- Diez consignas sintéticas de TRAIN, 7680 tokens de salida, 3853 de razonamiento. Todas tocaron el límite de 768. Cuatro tareas diferentes de VALID, 3072 tokens, 1538 de razonamiento. Capturas separadas por una petición de descarte, mismo proceso adaptado. Validación fuera del conjunto de construcción, sin reiniciar la residencia. No hay repositorios reales en este corpus inicial.
+- La traza incluye diez elecciones por fila y capa. 7668 filas marcadas en construcción, 3066 en validación. 2 147 040 activaciones marcadas de construcción y 764 400 sin marca. La diferencia respecto a los tokens publicados y la frontera con el prompt impiden identificarlas una a una con tokens aceptados. Sin duplicados dentro de cada top-10 observado. Las respuestas truncadas pueden incluir cierre forzado de razonamiento por el servidor. No se usaron las tareas finales para seleccionar expertos.
+- La variante ordena las primeras 28 capas por filas marcadas, con MTP intacto. A capacidad observada del recolector se solapan 703 de 2064 posiciones principales como conjuntos. src/core/expert_tier_ram.cpp:878–899 recorre ranked al sembrar y asigna marcas por orden. include/basalt/core/expert_cache.hpp:59–93 exige la lista completa en este tier incluso si el lector genérico permite una parcial.
+- En las primeras 64 ventanas de validación la cobertura estática pasa de 41,26 % a 51,53 %. Con LRU pasa de 68,550 % a 68,618 %, solo 23 consultas adicionales de 33 787. Después, de 789 154 consultas, la cobertura fija pasa de 23,57 % a 43,36 %, mientras que LRU da exactamente 517 590 aciertos en ambos casos. La referencia de LRU incluye todos los IDs consultados. El motor usa admisión, frecuencia y marcas de filas conservadas. No trasladar esos porcentajes a Basalt.
+
+### Referencia controlada, imagen original y reserva de 2048 MiB
+
+| Caso | Entrada | Salida | TTFT s | t/s cliente | Total s | Resultado |
+|---|---:|---:|---:|---:|---:|---|
+| code0 | 122 | 1591 | 1,621 | 91,86 | 18,929 | 501/501 |
+| code1 | 122 | 1664 | 0,776 | 92,44 | 18,767 | 501/501 |
+| code2 | 122 | 1983 | 0,844 | 96,72 | 21,335 | 501/501 |
+| tool | 190 | 2016 | 1,292 | 98,66 | 21,715 | 501/501 |
+| SQL | 112 | 418 | 0,799 | 87,91 | 5,543 | 32/32 |
+| Contexto corto del barrido | 28742 | 126 | 9,319 | 84,48 | 10,798 | 391 |
+| Contexto medio | 57546 | 57 | 18,654 | 91,29 | 19,267 | 391 |
+| Contexto largo | 152110 | 68 | 43,957 | 103,74 | 44,602 | 391 |
+
+Media Python 93,67 t/s y mediana 92,44. En este arranque 2175 copias (6,77 GiB), frente a 2581 (8,03 GiB) con 512 MiB en el registro histórico. Todos los expertos tienen respaldo en RAM. La selección automática escogió 17 trabajadores frente a los 26 de la prueba histórica. src/kernels/cpu/pool.cpp:194,561–585 alterna tamaños por bloques y decide por tiempo por byte con preferencia por el menor dentro del margen. El tamaño inicial del pool no identifica los hilos finalmente activos. La reserva, el calentamiento y la generación variaron, por lo que la diferencia no aísla el coste de la reserva.
+
+src/core/tier_reports.cpp:72–85 registró 2 266 283 consultas, 48 050 promociones, 0,0 % bus copy y 41,1 % CPU. expert_tier_fetch.cpp:130 cuenta la reclamación antes de emitir la copia diferida. bus 50%/50% es el reparto interno bus_share_ en dos regímenes, sin relación directa con el porcentaje de saturación medido. Al crecer KV se observaron préstamos que dejaron cero copias en prefill a 152110 tokens.
+
+### Ventana de verificación, con perfil original
+
+Misma imagen recompilada, un arranque por ajuste en orden 4, 3, 2, 0 (intercalado el primer perfil B después de 4). Por fila, tres Trial Python, una llamada de herramienta y SQL. Las cinco solicitudes pasaron en cada ajuste. Tiempos de respuesta sumados sin costes de arranque, validación externa ni las entradas largas. Aceptación agregada ponderada por borradores y media aritmética de t/s y hit en los tres Trial.
+
+| spec | Hilos activos | Copias medias/capa | Aceptación | Hit | Python t/s | Tokens Python | Python s | 5 respuestas s |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 4 | 17 | 76 | 57,7 % | 59,67 % | 92,53 | 4890 | 56,10 | 79,01 |
+| 3 | 26 | 77 | 64,8 % | 62,00 % | 98,38 | 6179 | 65,78 | 95,64 |
+| 2 | 26 | 77 | 68,3 % | 62,17 % | 92,67 | 5147 | 58,41 | 85,14 |
+| 0 | 17 | 82 | — | 68,13 % | 69,93 | 4833 | 72,11 | 116,52 |
+
+Con spec 0 mejoran residencia y aciertos, se libera el bloque MTP y cae el rendimiento. Con spec 3 se observó el máximo de t/s medio, pero también 5414 tokens de razonamiento en lugar de 4132 con spec 4. La variación de longitud impide elegir una ventana basándose solo en estos totales. No cambiar el valor por defecto sobre esta muestra.
+
+### Contextos largos y PCIe
+
+| Tokens | TTFT original s | TTFT A1 s | TTFT B1 s | RX mediana A1 MB/s | RX mediana B1 MB/s |
+|---:|---:|---:|---:|---:|---:|
+| 28742 | 9,319 | 9,946 | 9,897 | 7412 | 7481 |
+| 57546 | 18,654 | 19,233 | 19,559 | 7390,5 | 7385,5 |
+| 152110 | 43,957 | 44,930 | 45,406 | 7185 | 7405 |
+
+Una medición por celda, prefijo reutilizado cero, nueve respuestas correctas. Enlace físico Gen3 ×8 comprobado durante la prueba. En A1 y B1 todas las medianas de RX por generación Python cayeron entre 2350 y 2893 MB/s, frente a las cifras de prefill indicadas. Hay ráfagas intensas y tráfico sostenido en lectura con pcie=0,0 % lógico. No derivar de estas muestras el tiempo de GPU bloqueada. Para 152110 tokens ambos motores prestaron todas las copias disponibles y trabajaron en pasadas de seis bloques de 8192 filas. Priorizar reutilización de prefijos y número de pasadas antes que el orden inicial para TTFT largo.
+
+### Resultado A/B y decisión de cierre
+
+**Conservar producción con el perfil original y spec 4 automático.** La variante coder no alcanza 135–150 t/s. No se ha demostrado una mejora sostenida en generación ni de calidad. La hipótesis de que el orden inicial por sí solo tenga un efecto grande pierde apoyo.
+
+[CSV de las 51 solicitudes evaluadas](scripts/basalt-lab/results/2026-12-30/requests.csv). A y B usan el mismo binario recompilado, spec 4 y perfil de fábrica o coder respectivamente. Orden A1 B1, B2 A2, A3 B3 con el barrido de spec entre el primer y el segundo par. Tres pares de arranques, por debajo de los cuatro propuestos en el diseño. Nueve comparaciones Python emparejadas por Trial y arranque, correlacionadas dentro de cada proceso. Se verificaron los hashes de entrada. Ninguna de las nueve respuestas finales fue idéntica entre A y B.
+
+| Par | Copias A/B por capa en promedio | Trabajadores A/B | Python t/s A/B, media | Tiempo total de tres respuestas s A/B |
+|---|---|---|---|---|
+| 1 | 76 / 75 | 17 / 26 | 92,53 / 94,50 | 56,103 / 52,592 |
+| 2 | 76 / 76 | 26 / 17 | 98,14 / 95,38 | 71,064 / 61,178 |
+| 3 | 76 / 76 | 17 / 17 | 95,36 / 97,84 | 52,701 / 53,642 |
+
+| Métrica Python | Fábrica A | Coder B |
+|---|---:|---:|
+| t/s media en frío, 3 | 94,11 | 94,99 |
+| t/s media en caliente, 6 | 95,96 | 96,36 |
+| t/s media global | 95,34 | 95,91 |
+| Hit medio | 59,80 % | 60,09 % |
+| TTFT mediano frío / caliente, s | 1,607 / 0,782 | 1,586 / 0,796 |
+| Salida total / razonamiento | 16220 / 13938 | 15174 / 12864 |
+| Segundos acumulados | 179,868 | 167,412 |
+
+La media de generación aumenta un 0,59 %. La mediana de diferencias emparejadas es +0,98 t/s con rango −7,36 a +4,83. El hit sube 0,29 puntos en media y cae 0,3 en la mediana de diferencias. B acumula 6,9 % menos tiempo, con 1046 tokens menos y 1074 tokens menos de razonamiento. El único par con el mismo número de trabajadores y copias tarda 0,941 s más en B. No atribuir el ahorro agregado al perfil. La cantidad de razonamiento en el corpus de construcción (50 %) también difiere de Python A (86 %). No especializar más por tecnología con estas evidencias.
+
+**Cobertura y límites.** 30 soluciones directas y 6 mediante herramienta, cada una pasó los mismos 501 casos. Las 36 tenían docstring, anotaciones de entrada y retorno y una llamada de ordenación según el AST. Seis consultas SQL correctas en 32 conjuntos cada una y nueve comprobaciones largas correctas. Todos los finales evaluados fueron stop o tool_calls. Se excluyeron las 15 peticiones de instrumentación. No equivale a certificar mantenibilidad 9,5/10, cvtask 49/49, capacidades generales, KV caliente ni estabilidad durante horas. Las repeticiones son de una sola función y no permiten extrapolar a entrega de repositorios.
+
+**Memoria y servicio.** En el muestreo del laboratorio, mínimo observado de VRAM libre 2056 MiB, apenas 8 MiB sobre la reserva. No garantiza ese margen entre muestras. Durante solicitudes se observaron hasta 48 824 MiB anónimos en el contenedor y un mínimo de 8043 MiB disponibles en el host. Swap global de 1777 al principio a 1932 MiB al final, pico de 1934. Sin OOM ni presión sostenida observada, sin valoración interactiva del escritorio. Inicio de la ventana a las 14:22:50 CET. Restauración iniciada a las 14:50:35 y modelo verificado listo a las 14:51:20, unos 28 min 30 s de ventana. Servicio activo, mismo contenedor d881ff218282, misma imagen cc419d65d934, autenticación activa, /models de solo lectura y JSON con reserva 2048 y sin spec ni expert-profile explícitos. Contenedor experimental retirado y clave temporal vaciada. Imágenes experimentales conservadas.
+
+**Reproducción.** La descripción previa del laboratorio sin Docker corresponde a la fase CPU. Ahora [lab_window.sh](scripts/basalt-lab/lab_window.sh) contiene la secuencia GPU para una futura ventana ya autorizada, con el servicio y el contenedor previamente detenidos. Requiere --exclusive-gpu-window y no gestiona producción. No invocarlo en producción activa. Esta versión reutilizable deriva de la secuencia ejecutada en /tmp, incorpora guardas, captura PCIe desde el inicio y genera el CSV. Se comprobó sintaxis y rechazo sin opción, sin repetir la ventana completa con el envoltorio nuevo. La secuencia utilizada en la ventana original gestionó la restauración de forma separada. Los archivos temporales se pierden al reiniciar. Desde scripts/basalt-lab se puede ejecutar python3 -B report.py /tmp/coder.vE70yaZu mientras existan. Para los binarios, prepare.py reconstruyó ambas copias exactamente tras el ensayo.
+
+**Próximos experimentos por prioridad.**
+
+1. Validar cvtask con plan v2, tests ocultos independientes, revisión ciega y tiempo real con Claude Code sobre la referencia actual. Medir prefijos reutilizados en una serie de ediciones y herramientas. Beneficio potencial alto, riesgo bajo y coste de tiempo alto.
+2. Aislar el efecto de pool-workers 17 frente a 26 y spec 3 frente a 4, con órdenes cruzados, misma capacidad, tareas diversas y límites de razonamiento explícitos. Separar reproducción de rutas con longitud fija de calidad con salida libre. Beneficio incierto, dificultad baja. No recortar razonamiento para inflar velocidad.
+3. Medir pasadas de prefill, bytes de pesos y esperas con KV reutilizado, comparar el ajuste upstream de coste de copias en otra imagen. Evidencia fuerte de tráfico, beneficio pendiente de demostrar, riesgo medio.
+4. Si el perfil se retoma, instrumentar MTP por paso y distinguir razonamiento, herramienta y respuesta con un corpus más largo. El perfil actual deja MTP idéntico. Posponer cambios AVX2 y CUDA hasta aislar coste crítico. Requiere otra autorización para interrumpir servicio o usar GPU intensivamente.
+
+## Fase CPU y diagnóstico v2 · 30 de diciembre de 2026
+
+**Decisión.** Conservar en producción 0.12.0, perfil original y ajustes automáticos. La imagen independiente `basalt:0.12.0-coder-v2` quedó compilada para diagnóstico. No se arrancó. Ninguna inferencia nueva, interrupción del servicio ni modificación de pesos, árbol de Basalt, contenedor, imagen o configuración de producción durante esta fase. El resultado más reciente de referencia con 2048 MiB sigue siendo 93,67 t/s en la prueba Python de la imagen original. El objetivo de 135–150 t/s y la calidad en cvtask siguen pendientes.
+
+### Qué está midiendo la CPU
+
+- El Xeon comprobado tiene un nodo NUMA, 18 núcleos, hermanos SMT i e i+18, 45 MiB de L3 y AVX2, FMA, F16C y BMI2. Carece de VNNI y AVX-512. En la topología observada no aplica la distribución entre varias L3 ni la selección híbrida de núcleos de rendimiento. El llamante también consume trabajo. 17 trabajadores no equivale a fijar un hilo en cada núcleo. `src/kernels/cpu/pool.cpp:93–100,554–585,644–687,750–811` e `include/basalt/kernels/cpu/pool.hpp:182`. En 10 arranques cronometrados anteriores el ajuste automático eligió 17 seis veces y 26 cuatro veces, con un margen del 2 %. Un valor positivo explícito evita esa elección. Dejar la afinidad constante.
+- **Corrección a la auditoría inicial.** Para este modelo importa la ruta sin puerta con ReLU al cuadrado limitada. `src/models/mistral5/model.cpp:650–658,712–718`, `src/kernels/cpu/native_expert.cpp:386–406,613–615` y `pool_native.cpp:117–128`. La proyección de subida usa el producto de filas de native_down_rows y luego la activación. La bajada dispersa recibe FP32 y pesos por columnas. La variante por sectores requiere AVX-512 en esta ruta (`src/core/expert_tier_ram.cpp:355–362,436–448`). El registro anterior indicó 29 capas permutadas. La referencia genérica a native_expert.cpp:522 por sí sola no identifica el camino de Nano.
+- `src/models/mistral5/experts.cpp:139–211` filtra residentes y agrupa por experto hasta ocho filas por trabajo, priorizando grupos de varias filas. La granularidad AVX2 objetivo es ocho tareas por hilo. En el caso disperso ensayado hay seis grupos de 128 salidas. El cambio upstream de granularidad de filas tiene poco margen en ese reparto.
+- **Corrección de métricas.** Los 67,5 GB/s observados del pool son una tasa nominal que carga el bloque entero por trabajo, independientemente de los ceros. No mide tráfico de DRAM. En la rama de pool.cpp:683,805–806 el tiempo atribuido a las dos proyecciones procede de un único reloj repartido en 78 % y 22 %. No inferir el cuello de botella de esas proporciones. Ver también `include/basalt/kernels/cpu/pool_balance.hpp:133–140`.
+- **Estimación a partir de trazas anteriores.** Agrupando por ventana, capa y experto, en trozos de hasta ocho filas, el 74,59 % de grupos en construcción y el 76,33 % en validación tienen una fila. Representan 55,31 % y 58,53 % de elecciones. Se usaron train.txt y valid.txt del recolector anterior, incluidas filas descartadas y residentes. Falta medir la mezcla CPU real tras filtrar residentes. No usar estos porcentajes como pesos de un pronóstico de velocidad.
+
+### Comparación AVX2 reproducible
+
+Se contrastó la revisión local 09a63c28 con dos cambios MIT del [producto de subida](https://github.com/jesdga95/basalt/commit/0bd1339981f17ea949b3d0dacce6a962cf9e9f2b) y [acumuladores de bajada](https://github.com/jesdga95/basalt/commit/66e22b5967b02f277196600eeebc2be8012e693b) para una fila. Se conservaron los diffs y la licencia en [v2](scripts/basalt-lab/v2/). En la consulta de upstream seguía figurando v0.12.0 como última etiqueta, con 224 commits hasta [a6767556](https://github.com/jesdga95/basalt/tree/a6767556a3da886d63cc9bfe3f8f0f07e57dd751). El [cambio TP2](https://github.com/jesdga95/basalt/commit/72823878b743ae7e2ec02eecd7b884cbf2c66118) requiere dos GPU. La [calibración del coste de copias](https://github.com/jesdga95/basalt/commit/98f35b3942c0707079c185d136338f829f42701f) contempla copias prestadas. Queda por probar su utilidad a 30–150 k tokens en Gen3 ×8. Consultar también la [precisión de Mistral 5](https://github.com/jesdga95/basalt/blob/a6767556a3da886d63cc9bfe3f8f0f07e57dd751/docs/precision/mistral5.md).
+
+[Ensayo C++](scripts/basalt-lab/v2/compare.cpp) con GCC 13.3, O3, AVX2, FMA y F16C, un hilo en CPU lógica 15, sin pesos reales. Semilla 527, 40 matrices de 1 671 168 bytes, dimensiones 768 y 4096. Subida con entrada Q8_0 por trozos de 255 salidas y resto, sin activación. Bajada en seis partes con porcentajes sintéticos de valores no nulos. **640 comparaciones finitas e idénticas bit a bit**, 40 matrices × 4 casos × 1–4 filas. Esto cubre solo las dos funciones aisladas.
+
+[96 mediciones](scripts/basalt-lab/v2/avx2.csv) con una o dos filas y una o cuarenta matrices. Seis bloques ABBA o BAAB alternos por condición. Ahorro de tiempo = 100 × (1 − tiempo parcheado / original). Resumen para una fila y 40 matrices, unos 64 MiB de pesos sintéticos.
+
+| Operación | Mediana | Mínimo a máximo |
+|---|---:|---:|
+| Subida | −1,68 % | −4,31 a +3,44 % |
+| Bajada 5 % | +0,01 % | −3,83 a +15,33 % |
+| Bajada 18 % | −3,29 % | −57,00 a +32,05 % |
+| Bajada 50 % | +5,52 % | −5,60 a +12,59 % |
+
+Con una matriz y una fila, subida +0,04 % y bajada al 18 % −2,34 %. Variabilidad alta, sin ventaja general demostrada. No extrapolar a concurrencia, memoria compartida, calidad ni tokens/s. Se excluyen ambos cambios de coder-v2. Dockerfile.avx2 es una receta opcional sin construir.
+
+### Qué cuenta MTP y cómo comprobarlo
+
+`src/program/serve/batch_plan.cpp:6–9` limita max(T, 2) por el espacio disponible, hasta most−1. Con spec 4 puede solicitar dos o tres propuestas si hay espacio. La búsqueda de sufijos puede evitar el lanzamiento. `src/models/mistral5/session_internal.hpp:233–235` habilita rondas medidas. `src/spec/draft_policy.cpp` considera confianza, tiempos y coincidencias. `src/program/serve/slot_window.cpp:73–157,316–317,352–378,510–547` combina redes, sufijos y gramática. **La aceptación histórica del servidor mezcla orígenes** al contar T−1 y max(0, emit_a). No permite calcular la aceptación exclusiva del paso 3 de MTP. El registro opcional draft-log incluye líneas W con T, a, origen por sufijo, tiempos y confianza, además de líneas K para omisiones.
+
+[Instrumentación](scripts/basalt-lab/v2/diagnostics.py) aplicada a otra copia limpia de 09a63c28. Requiere BASALT_CODER_STATS=1, un slot y un directorio /data nuevo por proceso. Los contadores propios solo escriben números.
+
+- `mtp.csv` acumula las diez elecciones de cada paso del borrador, incluso cuando no se ofrece o acepta. En `session_mtp.cpp:267–301,319–377` se copia desde choices si hay ring fuera de tarjeta, o desde w.ids según `session_forward.cpp:545–566`. Son 40 bytes D2H por paso en el flujo lateral antes de la unión, 120 bytes de memoria fijada. Se comprueba rango y unicidad tras la sincronización de draft_end. Solo el primer paso puede esperar al pool bajo las condiciones de experts.cpp:543. No se atribuye aceptación a un experto individual.
+- `cpu_jobs.csv` cuenta visitas y trabajos de una a ocho filas tras agrupar, con la capa MTP separada. Puede incluir ventanas de prompt que pasen por el mismo servidor de CPU. No mide el prefill masivo, latencia o bytes. Ambos CSV requieren cierre ordenado.
+- `verify.txt` guarda por ventana T, a, aceptación contabilizada, emisiones, filas conservadas, indicadores de sufijo y gramática, propuestas neuronales de la ventana y disponibles. [analyze.py](scripts/basalt-lab/v2/analyze.py) separa gramática, ancla, copia, MTP y otros. En MTP calcula propuestas, pasos alcanzados y aciertos de prefijo por posición a partir de a. Tras un rechazo se excluyen los pasos siguientes del denominador condicional. No confundir este recuento con lo emitido tras aplicar límites. No hay correlación por petición en los histogramas agregados.
+- Falta validar en GPU la captura y reproducción de grafos, las rutas efectivas y el vaciado al detener el laboratorio. Rechazar tablas incompletas. No usar tiempos instrumentados para clasificar configuraciones.
+
+### Reproducción y límites operativos
+
+Desde el proyecto, sin servicio ni GPU para estas comprobaciones locales de CPU.
+
+```bash
+cd scripts/basalt-lab
+python3 -B test_lab.py
+python3 -B v2/test_v2.py
+python3 -B v2/analyze.py
+d=$(mktemp -d)
+bash v2/prepare_v2.sh "$d/src"
+python3 -B v2/matrix.py "$d/matrix"
+# Tras una futura captura completa
+# python3 -B v2/analyze.py --diagnostic "$laboratorio/diag17"
+```
+
+Pasaron dos pruebas anteriores y tres de v2. Se comprobó que las copias stock, diag y los fuentes avx2 se regeneran sin diferencias. Las 26 configuraciones pasaron la validación estática de serve.config_check.problems. La serie y los contrastes se ensayaron con datos artificiales y registros anteriores. El script de ventana pasó bash -n y rechazó la invocación sin autorización explícita. Sigue pendiente la ejecución integral.
+
+Receta utilizada con el compilador local 46cd741c13a9, dependiente de la capa intermedia conservada del laboratorio anterior. El primer comando mide CPU. Reservar la compilación Docker para mantenimiento y emplear una etiqueta nueva si se reconstruye. No hace falta recompilar para la próxima ventana.
+
+```bash
+cd "$d/src"
+docker run --rm --user 1000:1000 --cpus=1 --cpu-shares=64 --cpuset-cpus=15 \
+  --memory=1g --memory-swap=1g --network none --read-only --tmpfs /tmp:exec,size=128m \
+  --cap-drop ALL --security-opt no-new-privileges -v "$PWD:/lab:ro" \
+  --entrypoint /usr/bin/nice 46cd741c13a9 -n 15 bash /lab/compare.sh > probe.csv
+cd diag
+DOCKER_BUILDKIT=0 docker build --network none --cpu-shares=64 --cpu-period=100000 \
+  --cpu-quota=90000 --memory 2g --memory-swap 2g -f Dockerfile.v2 -t basalt:0.12.0-coder-v2 .
+```
+
+La imagen de diagnóstico e1b2e4fc7576 se compiló con un trabajo simultáneo. Durante la preparación de capas la swap global aumentó de unos 1,9 GiB a 3795 MiB en la comprobación de las 15:23 CET. Lectura posterior 3682 MiB. No se puede atribuir a un único proceso ni descartar latencia transitoria. Los límites de compilación no cubren al daemon completo. A las 15:23, 10 053 MiB disponibles, sin intercambio en dos intervalos de un segundo, presión a 10 s nula y contador oom_kill en cero. Sin vaciar swap ni tocar parámetros. mistral.service activo, mismo arranque desde las 14:50:35 CET, imagen cc419d65d934 y comprobación /health satisfactoria con autenticación y contexto 262 144.
+
+### Próxima ventana propuesta, todavía sin autorización
+
+1. Comprobar ausencia de usuarios activos, memoria disponible, presión y estado del escritorio. Confirmar autorización para detener temporalmente mistral.service y usar la GPU. Preparar restauración externa incluso ante error. El [script](scripts/basalt-lab/lab_window.sh) exige producción detenida y no la gestiona. La opción de esta fase sería `bash scripts/basalt-lab/lab_window.sh --exclusive-gpu-window --v2-short` desde el proyecto. Pesos de solo lectura, clave temporal, interfaz local 18080, perfil original, contexto 262 144 y reserva 2048 MiB en todos los casos.
+2. Diagnóstico con 17 y 26 trabajadores y spec 4 en coder-v2. Verificar los ficheros antes de continuar. Medición separada en coder sin instrumentación con 17/4, 26/3, 26/4 y 17/3. Tres pruebas Python por arranque, una herramienta y SQL, con validación funcional, memoria, PCIe, TTFT y tiempo completo. Estimación de 13–18 minutos con restauración según arranques y duraciones anteriores. Si hay errores, presión o pérdida de fluidez, finalizar el laboratorio y recuperar producción. Comprobar servicio, contenedor, parámetros y modelo cargado.
+3. [screen.py](scripts/basalt-lab/v2/screen.py) contrasta solicitudes y tokens de prefijo, exige coincidencia del pool configurado con el registro y separa el primer caso de los posteriores. Solo compara tiempos por pares si coinciden capacidad media y GiB publicados al abrir el tier. Estas cifras redondeadas no garantizan igualdad por capa. Un arranque por celda solo permite seleccionar candidatos. Antes de decidir, repetir en orden inverso con al menos tres arranques por celda y varias tareas independientes. La matriz completa de 24 combinaciones de tiempo queda fuera de esta ventana. No entrenar perfiles con el material de evaluación.
+
+| Prioridad | Oportunidad | Beneficio potencial | Dificultad / riesgo | Evidencia y criterio |
+|---|---|---|---|---|
+| 1 | Tiempo hasta código correcto, prefijos en Claude Code y cvtask independiente | Alto para entrega | Media / bajo | Historial de 0.10.0. Falta 49/49 y revisión ciega de 0.12.0 |
+| 2 | Ajustar trabajadores y ventana de verificación | Incierto, fácil de contrastar | Baja / bajo | La selección automática varía y la longitud de razonamiento también. Medir primero el ensayo corto |
+| 3 | Reducir pasadas de prefill y reutilizar KV | Alto en contextos largos | Media / medio | RX sostenida y pasadas observadas. Probar el cambio upstream en aislamiento |
+| 4 | Residencia MTP y utilidad del tercer paso | Incierto | Alta / medio | Sin promociones en MTP. Exigir cobertura, aceptación condicional y coste por token emitido |
+| 5 | Kernels AVX2, CUDA o nuevos perfiles por lenguaje | Sin mejora general acreditada | Alta / medio a alto | Datos CPU ruidosos y perfil inicial con efecto pequeño. Reabrir solo tras medir esperas y mezcla real |
+
+## Ventana GPU v2 autorizada · 30 de diciembre de 2026
+
+El usuario autorizó las seis ejecuciones cortas y la restauración de producción incluso ante error. A las 15:36:05 CET se inició la parada temporal de mistral.service tras comprobar el modelo cargado, la identidad de las imágenes, la disponibilidad de los puertos, cero conexiones establecidas y la restauración mediante systemctl. Supervisor temporal de usuario con trampa de salida y límite de 19 min para el laboratorio. Mismo modelo en solo lectura, perfil original, un slot, 262 144 tokens, reserva de 2048 MiB y temperatura cero. Los dos diagnósticos usaron e1b2e4fc7576. Las cuatro celdas de rendimiento usan e84eca39378b sin contadores adicionales. Se excluyen del cronometraje los diagnósticos y el arranque.
+
+### Validación de la instrumentación
+
+- Los dos procesos cerraron de forma ordenada y escribieron cpu_jobs.csv, mtp.csv y verify.txt. [reconcile.py](scripts/basalt-lab/v2/reconcile.py) cotejó por petición 3030 y 3292 ventanas respectivamente. Las diez peticiones cuadran con decode_windows, draft_n y draft_n_accepted. El registro nativo draft.log incluye una primera ventana adicional de ancho uno por petición. Tras descontarla, coinciden en orden las ternas de ancho, prefijo aceptado y origen por sufijo. Hay un token más en cada respuesta que en la suma de emisiones del recorrido de slots. No contar esa diferencia como rechazo. La ruta de admisión puede pasar por `src/program/serve/session_request.cpp:210–221`.
+- Coinciden los totales por posición del histograma MTP y las propuestas neuronales disponibles en las ventanas. Se comprobaron índices y unicidad durante el ensayo. No se midió cuántos lanzamientos usaron gráficos capturados frente a ejecución directa.
+- Las dos configuraciones abrieron 2175 posiciones en la misma distribución por capa, 138 en MTP. Las elecciones del paso 1 dentro de las primeras 138 posiciones del perfil fueron 7657/29960 y 8306/32650. Sus complementos coinciden exactamente con los 22 303 y 24 344 trabajos CPU de la capa 28. También coinciden las visitas al anillo con los pasos 1 calculados. En pasos 2 y 3 esa lista cubre 26,4–27,1 % de elecciones. No son porcentajes de tiempo. No se aprendió ningún orden con las peticiones de evaluación.
+- Capas 0–27, trabajos reales de CPU con una fila entre todos los trabajos, 687 959/840 393 (81,86 %) y 730 473/887 172 (82,34 %). Ponderados por filas, 64,46 % y 65,61 %. Incluyen las ventanas de prompt que pasaron por este recorrido. La estimación previa sin filtrar residentes infravaloraba su frecuencia.
+
+### MTP, resultados medidos y nueva hipótesis
+
+Los calculados incluyen todas las rutas. Las columnas siguientes solo cuentan verificación neuronal pura, excluidas gramática y copia. Una propuesta puede no llegar a probarse por un rechazo anterior. La última columna mide aciertos por trabajo calculado en esta vía. No estima el ahorro de quitar el paso.
+
+| Trabajadores | Paso | Calculados | Propuestos | Alcanzados | Aceptados | Aceptados / alcanzados | Aceptados / calculados |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 17 | 1 | 2996 | 2933 | 2933 | 2118 | 72,21 % | 70,69 % |
+| 17 | 2 | 2996 | 1807 | 1478 | 1026 | 69,42 % | 34,25 % |
+| 17 | 3 | 1860 | 593 | 414 | 280 | 67,63 % | 15,05 % |
+| 26 | 1 | 3265 | 3120 | 3120 | 2367 | 75,87 % | 72,50 % |
+| 26 | 2 | 3265 | 2050 | 1712 | 1186 | 69,28 % | 36,32 % |
+| 26 | 3 | 2095 | 664 | 480 | 336 | 70,00 % | 16,04 % |
+
+**Hipótesis exploratoria, formulada tras diag17.** La decisión de cuántos borradores calcular en `src/program/serve/slot_window.cpp:358–378` se toma antes de que `src/spec/draft_policy.cpp:212–244` elija cuántos verificar en la ronda siguiente. En una GPU, `src/models/mistral5/session_mtp.cpp:319–377` ejecuta la cadena por adelantado. draft_end recibe DraftNeed sin utilizarlo. Cambiar solo el umbral de verificación podría desperdiciar propuestas ya calculadas.
+
+| Ancho previo incluido el ancla | Aciertos del paso 3 / calculados con 17 | Con 26 |
+|---|---:|---:|
+| 3 | 120/1223 (9,81 %) | 142/1398 (10,16 %) |
+| ≥4 | 160/637 (25,12 %) | 194/697 (27,83 %) |
+
+El patrón se repite sobre las mismas entradas y distinta generación. No es validación independiente. Una futura variante podría pedir dos borradores tras ancho 3 y mantener tres tras ancho ≥4, conservando el verificador. Medir antes el coste marginal y comprobar si perder oportunidades de aceptación, alterar la secuencia de ventanas o cambiar la longitud de razonamiento anula el ahorro. No inferir una ganancia de tokens/s con estos cocientes.
+
+### Rendimiento sin instrumentación y decisión
+
+[20 solicitudes cronometradas](scripts/basalt-lab/results/2026-12-30/v2/requests.csv) · [Resumen, capacidades por capa y conciliación de los diagnósticos](scripts/basalt-lab/results/2026-12-30/v2/summary.json) · [Histogramas agregados de CPU y MTP](scripts/basalt-lab/results/2026-12-30/v2/). Material exclusivo de evaluación, sin texto ni credenciales. Mientras existan los temporales se puede regenerar el resumen con `python3 -B scripts/basalt-lab/v2/reconcile.py --suite /tmp/basalt-coder.zl8wCTBP`. Las entradas temporales no son persistentes.
+
+Orden de ejecución real. t/s es la media aritmética de las tres tasas Python del cliente, incluyendo razonamiento. TTFT es del cliente, primero en frío y luego mediana de las otras dos peticiones. El tiempo total suma las cinco solicitudes, sin los tiempos de arranque del motor ni de ejecución de los validadores. No mide duración de una sesión de Claude Code.
+
+| Hilos del pool / spec | Copias | Python t/s | TTFT frío / caliente s | Python s | Herramienta s | SQL s | Total s | Tokens / razonamiento total |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 17 / 4 | 2175 | 94,17 | 1,639 / 0,808 | 52,071 | 36,003 | 4,752 | 92,826 | 8452 / 7246 |
+| 26 / 3 | 2204 | 95,65 | 1,582 / 0,751 | 52,746 | 20,530 | 5,685 | 78,961 | 7142 / 5909 |
+| 26 / 4 | 2175 | 96,09 | 1,574 / 0,7645 | 57,733 | 21,657 | 5,143 | 84,533 | 7733 / 6475 |
+| 17 / 3 | 2204 | 95,39 | 1,631 / 0,7855 | 50,553 | 18,103 | 5,287 | 73,943 | 6655 / 5434 |
+
+**Misma capacidad inicial al variar el pool dentro de cada spec.** Se cotejaron las 29 capacidades, además de los GiB y la media publicada. Las diferencias emparejadas de 26 menos 17 en los tres casos Python dieron las siguientes medianas.
+
+| Spec | Diferencia t/s | Diferencia TTFT | Diferencia de duración |
+|---|---:|---:|---:|
+| 4 | +1,59 | −44 ms | +0,967 s |
+| 3 | +0,06 | −49 ms | +0,698 s |
+
+**Interpretación.** 26/4 tuvo la tasa Python más alta. 17/3 dio el menor tiempo acumulado y el menor tiempo Python. Con spec 4 se generaron 657 tokens Python adicionales al subir a 26 trabajadores, 645 de razonamiento. Con spec 3 fueron 237 adicionales, 241 de razonamiento. La diferencia entre los totales de 17/4 y 17/3 fue 18,883 s, de los que 17,900 s procedieron de una única llamada a herramienta. Esta última generó 3445 frente a 1693 tokens. Con spec 3 se abrieron 29 copias más que con spec 4 y dos más en MTP. Evitar atribuir el tiempo ahorrado a la configuración. Las medianas de RX por petición Python variaron entre 1868 y 3219,5 MB/s. El acierto medio de expertos por celda estuvo entre 59,47 y 60,27 %.
+
+**Cobertura.** Un solo arranque por celda. Las cinco entradas se cotejaron por hash en las seis ejecuciones. Todas con cero tokens de prefijo reutilizados. Caliente se refiere al proceso tras la primera petición. Las cuatro respuestas de cada caso Python cronometrado difieren entre sí. Las 30 solicitudes pasaron, incluidas las diez instrumentadas. Las 18 respuestas directas y las seis mediante herramienta superaron los mismos 501 casos cada una. Seis respuestas SQL superaron 32 conjuntos cada una. No valida cvtask 49/49, la nota de mantenibilidad, otros lenguajes, contexto largo ni estabilidad durante horas. Las seis pruebas locales de test_lab.py y v2/test_v2.py pasaron, incluida la detección de discrepancias artificiales al cotejar contadores.
+
+**Restauración verificada.** Cierre del laboratorio con código 0 y restauración iniciada a las 15:49:14 CET. Modelo listo a las 15:49:59, 13 min 54 s desde la parada. Mismo contenedor d881ff218282, imagen cc419d65d934, hash del JSON idéntico, modelos en solo lectura, clave habilitada, contexto 262 144, reserva 2048 y sin pool-workers, spec ni expert-profile explícitos. Sin contenedor de prueba ni listener en 18080 y fichero de clave temporal vacío. En 744 muestras del laboratorio se observaron como mínimo 2524 MiB de VRAM libre y 9187 MiB de RAM disponible, con hasta 48 336 MiB anónimos en el contenedor. Swap global antes y después de la ventana 3660 y 3055 MiB. Sin OOM ni señal de parada por presión. No se comprobó interactivamente la fluidez del escritorio y puede haber caídas entre muestras.
+
+**Decisión de continuidad.** Conservar producción sin ajustes. 17/3 es candidato a repetir, con el control automático actual, 17/4 y órdenes cruzados. Priorizar una validación independiente de tiempo hasta solución correcta con cvtask, pruebas ocultas y revisión ciega. Contrastar la hipótesis del tercer borrador en otra copia solo tras medir coste marginal. No usar estos histogramas para construir perfiles. No se alcanzaron 135–150 t/s. Esta autorización de seis arranques ya está consumida. Cualquier nueva parada o prueba GPU intensiva requiere una ventana nueva.
+
+### V3 en preparación · comprobaciones locales sin GPU
+
+La [regla experimental](scripts/basalt-lab/v3/coder_mtp.hpp) solo se activa con `BASALT_CODER_MTP=1` en la copia modificada. En una ventana elegible de ancho 3 con dos borradores neuronales usados de tres disponibles, reduce de tres a dos los solicitados para el siguiente paso. Si después solo hay dos disponibles, conserva la decisión original del motor. El [parche](scripts/basalt-lab/v3/prepare_v3.py) limita el cambio a un único slot, muestreo greedy y ventana máxima 4, con exclusiones para gramática, copia y otras políticas del motor.
+
+Se preparó una copia temporal de la revisión fijada y se comprobó la sintaxis de slot_window.cpp con g++ en C++20 y las cabeceras CUDA 12.6. Las cuatro pruebas de `python3 -B scripts/basalt-lab/v3/test_v3.py` cubren la activación, la recuperación del ancho original, el cálculo con datos sintéticos y casos de exclusión o datos ausentes. También pasaron las seis pruebas anteriores.
+
+El [análisis de sensibilidad](scripts/basalt-lab/v3/replay.py) necesita los registros originales de diag17 y diag26, ausentes en esta sesión. Los agregados conservados no permiten reconstruir los tiempos por ventana. Quedan pendientes la medición del coste marginal y la validación del motor completo. Sin nueva ejecución GPU, cambios de producción ni estimación de mejora.
+
+### V3 · ventana GPU del 30 de diciembre de 2026, 20:58–21:11 CET
+
+Se compiló la imagen local 3a4a462cea00. Dos diagnósticos y cuatro series cronometradas con 17 hilos, spec 4 y un slot. El diagnóstico v2 registró 539 ventanas candidatas aproximadas y 64 terceros borradores aceptados. La diferencia de medianas posterior a la verificación fue 0,376 ms. El umbral de equilibrio estimado varió de 0,315 a 1,100 ms según el ahorro atribuido a la verificación. No se aisló el coste marginal. El diagnóstico v3 confirmó 280 reducciones y se cotejó cada decisión con la regla.
+
+| Regla, en orden de ejecución | Copias | Python t/s | Cinco tareas, s | Tokens |
+|---|---:|---:|---:|---:|
+| Desactivada 1 | 2001 | 104,67 | 74,582 | 7390 |
+| Activada 1 | 2030 | 111,85 | 77,120 | 8117 |
+| Activada 2 | 2030 | 105,69 | 74,212 | 7425 |
+| Desactivada 2 | 2030 | 108,27 | 69,386 | 6851 |
+
+[Solicitudes cronometradas](scripts/basalt-lab/results/2026-12-30/v3/requests.csv) y [resumen](scripts/basalt-lab/results/2026-12-30/v3/summary.json). Las 30 solicitudes pasaron, con entradas cotejadas. La media de seis tasas Python pasó de 106,47 a 108,77 t/s. El tiempo acumulado de diez peticiones pasó de 143,968 a 151,332 s. Se generaron 1301 tokens adicionales, 1198 de razonamiento. La diferencia de capacidad inicial y la variación entre repeticiones impiden atribuir la mejora de tasa a la regla. Conservar producción sin cambios.
+
+Se inició la restauración a las 21:10:50. Servicio listo en 45,2 s, mismo identificador de contenedor y hash de configuración, clave habilitada y contexto 262144. Ventana finalizada.
+
+En las 686 muestras de v3 se observaron como mínimo 2152 MiB de VRAM libre y 6992 MiB de RAM disponible. El pico de memoria anónima fue de 48 320 MiB. No hubo uso de swap en las muestras. Las dos series activas y el último control compartieron las mismas 29 capacidades por capa. Ese control completó las cinco tareas más rápido que cualquiera de las dos series activas.
+
+### Cómo reproducir v3 en este equipo
+
+Desde la raíz del repositorio, las pruebas locales requieren Python y g++. La preparación exporta la revisión fijada desde el repositorio local de Basalt. La compilación usa la caché local de Docker `46cd741c13a9` y la imagen base `basalt:0.12.0`.
+
+```bash
+cd scripts/basalt-lab
+python3 -B test_lab.py
+python3 -B v2/test_v2.py
+python3 -B v3/test_v3.py
+work=$(mktemp -d)
+python3 -B v3/prepare_v3.py "$work/src"
+docker build --network=none -f "$work/src/Dockerfile.v3" -t basalt:0.12.0-coder-v3 "$work/src"
+```
+
+La serie requiere también las imágenes locales `basalt:0.12.0-coder` y `basalt:0.12.0-coder-v2` de las fases anteriores. El laboratorio usa el puerto local 18080 y monta los pesos en solo lectura. El script comprueba que producción esté detenida. **La restauración de Mistral corresponde al proceso que invoca el laboratorio.** En esta ventana se usó una trampa de salida para arrancar el servicio incluso ante errores. Se comprobaron antes las conexiones, el estado del servicio y la disponibilidad de las imágenes.
+
+En una nueva ventana autorizada, con el servicio ya detenido y la restauración preparada, ejecutar desde el mismo directorio lo siguiente.
+
+```bash
+bash lab_window.sh --exclusive-gpu-window --v3-short
+```
+
+El script imprime la carpeta temporal antes de redirigir el registro a `window.log`. Crear un archivo vacío llamado `finish` en esa carpeta interrumpe la serie antes del siguiente arranque. Al terminar, restaurar el servicio y comprobar `python3 -B wait_ready.py 8080`, el identificador de contenedor y el hash de la configuración. Verificar que se retiró el contenedor temporal y se vació la clave.
+
+Con la ruta impresa guardada en `lab`, regenerar los resultados en un directorio nuevo mediante `python3 -B v3/summary.py "$lab" "$lab/export"`. El análisis requiere los registros y las respuestas originales de las seis ejecuciones. Conservar en Git únicamente el CSV y el JSON de la exportación v3. Los temporales contienen código generado y trazas de diagnóstico.

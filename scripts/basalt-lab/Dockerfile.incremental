@@ -1,0 +1,6 @@
+# Local legacy Docker builder layer after step 7 of the v0.12.0 build.
+FROM 46cd741c13a9 AS builder
+COPY src/models/mistral5/experts.cpp src/models/mistral5/experts.hpp src/models/mistral5/session_forward.cpp src/models/mistral5/trace*.hpp /opt/basalt/src/models/mistral5/
+RUN touch src/models/mistral5/experts.cpp src/models/mistral5/session_forward.cpp && UV_PYTHON=/usr/bin/python3 UV_PYTHON_PREFERENCE=only-system UV_PYTHON_DOWNLOADS=never cmake --build build -j2
+FROM basalt:0.12.0
+COPY --from=builder /opt/basalt/bin/ /opt/basalt/bin/

@@ -1,0 +1,586 @@
+{
+  "diag17": {
+    "slots": [
+      103,
+      103,
+      103,
+      92,
+      98,
+      94,
+      73,
+      71,
+      79,
+      60,
+      64,
+      60,
+      66,
+      62,
+      73,
+      53,
+      71,
+      58,
+      77,
+      73,
+      68,
+      53,
+      58,
+      58,
+      60,
+      60,
+      70,
+      77,
+      138
+    ],
+    "telemetry": {
+      "samples": 121,
+      "gpu_free": 2567,
+      "anon_mib": 48318,
+      "host_available_mib": 9226,
+      "host_swap_used_mib": 3098
+    },
+    "mtp_rows": [
+      2996,
+      2996,
+      1860
+    ],
+    "verify": {
+      "anchor": {
+        "windows": 5,
+        "offered": 0,
+        "accepted": 0,
+        "emitted": 5,
+        "kept": 5
+      },
+      "mtp": {
+        "windows": 2933,
+        "offered": 5333,
+        "accepted": 3424,
+        "emitted": 6354,
+        "kept": 6354,
+        "proposed1": 2933,
+        "tested1": 2933,
+        "accepted1": 2118,
+        "proposed2": 1807,
+        "tested2": 1478,
+        "accepted2": 1026,
+        "proposed3": 593,
+        "tested3": 414,
+        "accepted3": 280
+      },
+      "lookup": {
+        "windows": 85,
+        "offered": 831,
+        "accepted": 506,
+        "emitted": 591,
+        "kept": 591
+      },
+      "grammar": {
+        "windows": 7,
+        "offered": 15,
+        "accepted": 12,
+        "emitted": 19,
+        "kept": 19
+      }
+    },
+    "cpu_jobs_by_nt": [
+      687959,
+      112367,
+      25120,
+      7038,
+      2630,
+      1582,
+      1084,
+      2613
+    ],
+    "mtp_ring_visits": 2996,
+    "mtp_cpu_jobs": 22303,
+    "requests": [
+      {
+        "name": "code0",
+        "windows": 662,
+        "offered": 1468,
+        "accepted": 845,
+        "emitted": 1506,
+        "out": 1507,
+        "draft_windows": 663,
+        "aligned_after_first": true
+      },
+      {
+        "name": "code1",
+        "windows": 676,
+        "offered": 1381,
+        "accepted": 869,
+        "emitted": 1544,
+        "out": 1545,
+        "draft_windows": 677,
+        "aligned_after_first": true
+      },
+      {
+        "name": "code2",
+        "windows": 711,
+        "offered": 1515,
+        "accepted": 1013,
+        "emitted": 1724,
+        "out": 1725,
+        "draft_windows": 712,
+        "aligned_after_first": true
+      },
+      {
+        "name": "tool",
+        "windows": 791,
+        "offered": 1406,
+        "accepted": 966,
+        "emitted": 1757,
+        "out": 1758,
+        "draft_windows": 792,
+        "aligned_after_first": true
+      },
+      {
+        "name": "sql",
+        "windows": 190,
+        "offered": 409,
+        "accepted": 249,
+        "emitted": 438,
+        "out": 439,
+        "draft_windows": 191,
+        "aligned_after_first": true
+      }
+    ],
+    "skipped_log_entries": 29,
+    "third_by_previous_width": {
+      "T3": {
+        "computed": 1223,
+        "proposed": 222,
+        "reached": 162,
+        "accepted": 120,
+        "counted": 120
+      },
+      "T4+": {
+        "computed": 637,
+        "proposed": 371,
+        "reached": 252,
+        "accepted": 160,
+        "counted": 160
+      }
+    },
+    "coverage": [
+      {
+        "selected": 29960,
+        "inside_factory": 7657,
+        "unique": 476
+      },
+      {
+        "selected": 29960,
+        "inside_factory": 8090,
+        "unique": 482
+      },
+      {
+        "selected": 18600,
+        "inside_factory": 5036,
+        "unique": 483
+      }
+    ]
+  },
+  "diag26": {
+    "slots": [
+      103,
+      103,
+      103,
+      92,
+      98,
+      94,
+      73,
+      71,
+      79,
+      60,
+      64,
+      60,
+      66,
+      62,
+      73,
+      53,
+      71,
+      58,
+      77,
+      73,
+      68,
+      53,
+      58,
+      58,
+      60,
+      60,
+      70,
+      77,
+      138
+    ],
+    "telemetry": {
+      "samples": 126,
+      "gpu_free": 2532,
+      "anon_mib": 48329,
+      "host_available_mib": 9236,
+      "host_swap_used_mib": 3096
+    },
+    "mtp_rows": [
+      3265,
+      3265,
+      2095
+    ],
+    "verify": {
+      "anchor": {
+        "windows": 95,
+        "offered": 0,
+        "accepted": 0,
+        "emitted": 95,
+        "kept": 95
+      },
+      "mtp": {
+        "windows": 3120,
+        "offered": 5834,
+        "accepted": 3889,
+        "emitted": 7006,
+        "kept": 7006,
+        "proposed1": 3120,
+        "tested1": 3120,
+        "accepted1": 2367,
+        "proposed2": 2050,
+        "tested2": 1712,
+        "accepted2": 1186,
+        "proposed3": 664,
+        "tested3": 480,
+        "accepted3": 336
+      },
+      "lookup": {
+        "windows": 72,
+        "offered": 628,
+        "accepted": 296,
+        "emitted": 368,
+        "kept": 368
+      },
+      "grammar": {
+        "windows": 5,
+        "offered": 6,
+        "accepted": 6,
+        "emitted": 11,
+        "kept": 11
+      }
+    },
+    "cpu_jobs_by_nt": [
+      730473,
+      116771,
+      26680,
+      6651,
+      2145,
+      1319,
+      950,
+      2183
+    ],
+    "mtp_ring_visits": 3265,
+    "mtp_cpu_jobs": 24344,
+    "requests": [
+      {
+        "name": "code0",
+        "windows": 779,
+        "offered": 1742,
+        "accepted": 1007,
+        "emitted": 1786,
+        "out": 1787,
+        "draft_windows": 780,
+        "aligned_after_first": true
+      },
+      {
+        "name": "code1",
+        "windows": 650,
+        "offered": 1324,
+        "accepted": 830,
+        "emitted": 1480,
+        "out": 1481,
+        "draft_windows": 651,
+        "aligned_after_first": true
+      },
+      {
+        "name": "code2",
+        "windows": 860,
+        "offered": 1471,
+        "accepted": 1046,
+        "emitted": 1905,
+        "out": 1906,
+        "draft_windows": 861,
+        "aligned_after_first": true
+      },
+      {
+        "name": "tool",
+        "windows": 803,
+        "offered": 1499,
+        "accepted": 1041,
+        "emitted": 1843,
+        "out": 1844,
+        "draft_windows": 804,
+        "aligned_after_first": true
+      },
+      {
+        "name": "sql",
+        "windows": 200,
+        "offered": 432,
+        "accepted": 267,
+        "emitted": 466,
+        "out": 467,
+        "draft_windows": 201,
+        "aligned_after_first": true
+      }
+    ],
+    "skipped_log_entries": 22,
+    "third_by_previous_width": {
+      "T3": {
+        "computed": 1398,
+        "proposed": 232,
+        "reached": 185,
+        "accepted": 142,
+        "counted": 142
+      },
+      "T4+": {
+        "computed": 697,
+        "proposed": 432,
+        "reached": 295,
+        "accepted": 194,
+        "counted": 194
+      }
+    },
+    "coverage": [
+      {
+        "selected": 32650,
+        "inside_factory": 8306,
+        "unique": 468
+      },
+      {
+        "selected": 32650,
+        "inside_factory": 8778,
+        "unique": 485
+      },
+      {
+        "selected": 20950,
+        "inside_factory": 5531,
+        "unique": 484
+      }
+    ]
+  },
+  "w17s4": {
+    "slots": [
+      103,
+      103,
+      103,
+      92,
+      98,
+      94,
+      73,
+      71,
+      79,
+      60,
+      64,
+      60,
+      66,
+      62,
+      73,
+      53,
+      71,
+      58,
+      77,
+      73,
+      68,
+      53,
+      58,
+      58,
+      60,
+      60,
+      70,
+      77,
+      138
+    ],
+    "telemetry": {
+      "samples": 134,
+      "gpu_free": 2524,
+      "anon_mib": 48320,
+      "host_available_mib": 9295,
+      "host_swap_used_mib": 3076
+    },
+    "timing": {
+      "python_mean_tps": 94.167,
+      "cold_tps": 89.97,
+      "warm_median_tps": 96.265,
+      "cold_ttft": 1.639,
+      "warm_median_ttft": 0.808,
+      "python_wall": 52.071,
+      "python_tokens": 4600,
+      "python_thinking": 3836,
+      "tool_wall": 36.003,
+      "sql_wall": 4.752,
+      "total_wall": 92.826,
+      "total_tokens": 8452,
+      "total_thinking": 7246
+    }
+  },
+  "w26s3": {
+    "slots": [
+      104,
+      104,
+      104,
+      93,
+      100,
+      95,
+      74,
+      72,
+      80,
+      61,
+      65,
+      61,
+      67,
+      63,
+      74,
+      54,
+      72,
+      58,
+      78,
+      74,
+      69,
+      54,
+      58,
+      58,
+      61,
+      61,
+      72,
+      78,
+      140
+    ],
+    "telemetry": {
+      "samples": 121,
+      "gpu_free": 2548,
+      "anon_mib": 48330,
+      "host_available_mib": 9257,
+      "host_swap_used_mib": 3075
+    },
+    "timing": {
+      "python_mean_tps": 95.647,
+      "cold_tps": 92.48,
+      "warm_median_tps": 97.23,
+      "cold_ttft": 1.582,
+      "warm_median_ttft": 0.751,
+      "python_wall": 52.746,
+      "python_tokens": 4758,
+      "python_thinking": 4019,
+      "tool_wall": 20.53,
+      "sql_wall": 5.685,
+      "total_wall": 78.961,
+      "total_tokens": 7142,
+      "total_thinking": 5909
+    }
+  },
+  "w26s4": {
+    "slots": [
+      103,
+      103,
+      103,
+      92,
+      98,
+      94,
+      73,
+      71,
+      79,
+      60,
+      64,
+      60,
+      66,
+      62,
+      73,
+      53,
+      71,
+      58,
+      77,
+      73,
+      68,
+      53,
+      58,
+      58,
+      60,
+      60,
+      70,
+      77,
+      138
+    ],
+    "telemetry": {
+      "samples": 126,
+      "gpu_free": 2540,
+      "anon_mib": 48336,
+      "host_available_mib": 9302,
+      "host_swap_used_mib": 3075
+    },
+    "timing": {
+      "python_mean_tps": 96.087,
+      "cold_tps": 93.25,
+      "warm_median_tps": 97.505,
+      "cold_ttft": 1.574,
+      "warm_median_ttft": 0.7645,
+      "python_wall": 57.733,
+      "python_tokens": 5257,
+      "python_thinking": 4481,
+      "tool_wall": 21.657,
+      "sql_wall": 5.143,
+      "total_wall": 84.533,
+      "total_tokens": 7733,
+      "total_thinking": 6475
+    }
+  },
+  "w17s3": {
+    "slots": [
+      104,
+      104,
+      104,
+      93,
+      100,
+      95,
+      74,
+      72,
+      80,
+      61,
+      65,
+      61,
+      67,
+      63,
+      74,
+      54,
+      72,
+      58,
+      78,
+      74,
+      69,
+      54,
+      58,
+      58,
+      61,
+      61,
+      72,
+      78,
+      140
+    ],
+    "telemetry": {
+      "samples": 116,
+      "gpu_free": 2582,
+      "anon_mib": 48325,
+      "host_available_mib": 9187,
+      "host_swap_used_mib": 3056
+    },
+    "timing": {
+      "python_mean_tps": 95.39,
+      "cold_tps": 93.41,
+      "warm_median_tps": 96.38,
+      "cold_ttft": 1.631,
+      "warm_median_ttft": 0.7855,
+      "python_wall": 50.553,
+      "python_tokens": 4521,
+      "python_thinking": 3778,
+      "tool_wall": 18.103,
+      "sql_wall": 5.287,
+      "total_wall": 73.943,
+      "total_tokens": 6655,
+      "total_thinking": 5434
+    }
+  }
+}

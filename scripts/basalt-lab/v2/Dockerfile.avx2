@@ -1,0 +1,6 @@
+# Apply to the same local build layer as coder. Use only after verifying its ID.
+FROM 46cd741c13a9 AS builder
+COPY src/kernels/cpu/mxfp4_avx2.cpp src/kernels/cpu/mxfp4_avx2_rows.inc /opt/basalt/src/kernels/cpu/
+RUN touch src/kernels/cpu/mxfp4_avx2.cpp src/kernels/cpu/mxfp4_avx2_rows.inc && UV_PYTHON=/usr/bin/python3 UV_PYTHON_PREFERENCE=only-system UV_PYTHON_DOWNLOADS=never cmake --build build -j1
+FROM basalt:0.12.0
+COPY --from=builder /opt/basalt/bin/ /opt/basalt/bin/
