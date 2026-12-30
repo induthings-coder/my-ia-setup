@@ -1,3 +1,5 @@
+> **Update 2026-12-30.** Container `mistral` now runs `basalt:0.12.0` (old one kept stopped as `mistral-0.10.0`). Open WebUI 0.14.3 (`ghcr.io/open-webui/open-webui:v0.14.3`), same port, volume and restart policy; the 0.13.0 container is kept stopped as `open-webui-0.13.0`.
+
 > **Update 2026-12-29.** Kernel `7.0.0-56-generic`, NVIDIA driver 620.70.10 (server-open).
 
 > **Update 2026-12-21.** Default local model: `mistral.service` (container `mistral`, image `basalt:0.10.0`, `mistral5-nano`, 262,144 tokens, `127.0.0.1:8080` and, since 2026-12-29, `172.17.0.1:8080` for Open WebUI), ~13.2 GB VRAM and ~8.6 GB RAM available once loaded. `strata.service` is installed but disabled; `ai-mode strata` starts it. ccr config: `config.json.mistral`.
@@ -355,6 +357,11 @@ ports:     0.0.0.0:3000 → 8080/tcp
 restart:   always
 mounts:    (none)
 ```
+
+> **2026-12-30:** image `ghcr.io/open-webui/open-webui:v0.14.3`, mount
+> `open-webui-data:/app/backend/data` (named volume, since before
+> 2026-11-07), env `WEBUI_SECRET_KEY` set at run time. The warning below
+> describes the 2026-05-04 state and no longer applies.
 
 ⚠️ **No bind mount or named volume.** Container-internal
 `/app/backend/data/` (with `webui.db`, `vector_db/`, `uploads/`, `cache/`)

@@ -5,6 +5,7 @@
 set -euo pipefail
 ROOT="$HOME/strata-poc/basalt"
 CONTEXT="${CONTEXT:-262144}"
+IMAGE="${IMAGE:-basalt:0.12.0}"   # 0.10.0 until 2026-12-30
 docker container inspect mistral >/dev/null 2>&1 && { echo "container mistral already exists; remove it first to recreate it" >&2; exit 1; }
 mkdir -p "$ROOT/data-prod"; chmod 700 "$ROOT/data-prod"
 cat > "$ROOT/data-prod/basalt_config.json" <<J
@@ -13,4 +14,4 @@ J
 docker create --name mistral --gpus all --ulimit memlock=-1:-1 --ulimit core=0 --read-only --tmpfs /tmp \
   --cap-drop ALL --security-opt no-new-privileges --pids-limit 2048 \
   -v "$ROOT/data-prod:/data" -v "$HOME/strata-poc/models/basalt-mistral5:/models:ro" -v "$ROOT/secrets:/run/secrets:ro" \
-  -p 127.0.0.1:8080:8080 -p 172.17.0.1:8080:8080 basalt:0.10.0 --api-key-file /run/secrets/api_key
+  -p 127.0.0.1:8080:8080 -p 172.17.0.1:8080:8080 "$IMAGE" --api-key-file /run/secrets/api_key
