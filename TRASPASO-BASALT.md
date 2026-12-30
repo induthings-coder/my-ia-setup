@@ -1,0 +1,44 @@
+# Traspaso a Claude Code · Basalt y Mistral 5 Nano
+
+30 de diciembre de 2026 · Repositorio compartido con Codex en `~/projects/my-ia-setup`. Responde en español.
+
+> **Actualización de Claude Code (30 de diciembre, ~22:10).** El primer encargo autónomo está hecho: el lanzador aislado, el evaluador, el informe, la ventana con restauración automática y las pruebas en CPU están en [scripts/basalt-lab/cvtask/](scripts/basalt-lab/cvtask/README.md). El detalle, la estimación y los criterios de parada están en la última sección de [BASALT-OPTIMIZATION.md](BASALT-OPTIMIZATION.md). Producción no se ha tocado. **Siguiente paso: autorización expresa del usuario para la ventana GPU** (`window_cvtask.sh --authorised-gpu-window`). Después, revisión ciega con la rúbrica. Sin commit: falta autorización.
+
+**Empieza por preparar en CPU el benchmark cvtask para Basalt 0.12.0 con Claude Code.** La prioridad es reducir el tiempo hasta entregar código correcto y mantenible, conservando las capacidades generales del modelo. Mantén v3 desactivada. No hay autorización vigente para interrumpir producción ni realizar pruebas intensivas de GPU.
+
+## Punto de partida
+
+- Rama `strata-trial`. Al preparar este traspaso, el árbol estaba limpio y el último commit publicado era `096e791`, revisión de v3. El commit `c748365` contiene el laboratorio y los resultados. Comprueba de nuevo la rama y el estado. Respeta cualquier trabajo posterior.
+- Lee antes de modificar nada [BASALT-OPTIMIZATION.md](BASALT-OPTIMIZATION.md), [CLAUDE.md](CLAUDE.md), [INVENTORY.md](INVENTORY.md), [LOCAL-QUALITY.md](LOCAL-QUALITY.md), [README.md](README.md) y [scripts/mistral-create.sh](scripts/mistral-create.sh). En el primer documento, las conclusiones de la revisión independiente de v3 actualizan las hipótesis iniciales. Sigue usando ese documento como registro principal.
+- Último estado documentado tras la ventana v3, pendiente de comprobar en vivo. Servicio `mistral.service`, contenedor `mistral`, imagen `basalt:0.12.0`, modelo `mistral5-nano` MXFP4. Perfil original, pool y especulación automáticos. Contexto 262 144, reserva de escritorio 2048 MiB. Xeon E5-2695 v4, 18 núcleos y 36 hilos, 64 GB RAM, RTX 5060 Ti de 16 GB, PCIe Gen3 ×8.
+- Bajo `~/strata-poc/` se encuentran los fuentes `basalt/v0.12.0/` (revisión 09a63c28), la configuración `basalt/data-prod/`, los pesos `models/basalt-mistral5/` y las pruebas `bench/`. Antes de confiar en estas rutas, comprueba su existencia. No dependas de que sigan disponibles los temporales de /tmp.
+
+## Qué se ha demostrado
+
+| Ensayo | Resultado | Decisión |
+|---|---|---|
+| Referencia corta de 0.12.0 con 2048 MiB | 93,67 t/s Python en un arranque de la imagen original. Las antiguas mediciones de 120,09 t/s usaban 512 MiB | No reducir la reserva ni comparar ejecuciones distintas como un A/B |
+| Perfil de programación | 95,34 frente a 95,91 t/s en dos variantes del mismo binario. Cambiaron trabajadores, capacidad y longitud | Conservar el perfil de fábrica |
+| AVX2 y v2 | 640 comparaciones idénticas bit a bit sin aceleración general. 17 trabajadores y spec 3 dieron el menor tiempo de la serie corta | Repetir solo si el diagnóstico real apunta a generación |
+| V3, regla adaptativa del tercer borrador | Python pasó de 106,47 a 108,77 t/s. Las diez peticiones por condición tardaron 143,968 s sin regla y 151,332 s con ella. Hubo 1198 tokens adicionales de razonamiento | Sin ventaja demostrada. La regla intervino en 280/2902 ventanas del diagnóstico y 0/588 de su única llamada a herramienta |
+| Calidad | Las 30 solicitudes de v3 pasaron las pruebas cortas. El histórico de cvtask con 0.10.0 y Claude Code fue 49/49 en 33,6 y 36,9 min, con notas 9 y 9,5 | Sigue pendiente una referencia equivalente de cvtask para 0.12.0 |
+
+Los [resultados v3](scripts/basalt-lab/results/2026-12-30/v3/) se regeneraron desde los registros y coincidieron con Git. Evita entrenar con esos datos. El contador pcie=0,0 % no mide bytes físicos y la aceptación del servidor mezcla varias fuentes. El objetivo de 135–150 t/s sigue siendo aspiracional.
+
+## Primer encargo autónomo, sin GPU
+
+1. Revisa en lectura `~/strata-poc/bench/cc/run_cc.sh` y `stats.py`, además de `bench/cvtask/SPEC.md` y `bench/cvtask/plan-opus2/PLAN.md`. El plan v2 de cvtask ya existe y es independiente de la versión del laboratorio. No regenerarlo con servicios de pago. Localiza el evaluador de 49 casos sin entregar las pruebas ocultas al agente ni consultar las soluciones anteriores.
+2. Prepara una copia del lanzador en el laboratorio. El original usa el puerto 8080, lee credenciales, crea commits por fase y al reanudar puede ejecutar git reset --hard y git clean. **No lo ejecutes tal cual.** Usa un directorio nuevo, aislado y sin repositorios compartidos. Sustituye los commits automáticos por puntos de recuperación locales sin Git salvo autorización expresa. Evita que el agente hijo tenga acceso al repositorio de investigación, a secretos, al evaluador o a otras ejecuciones.
+3. Prepara una ejecución local con el modelo original y el mismo protocolo de seis fases, una sesión nueva de Claude Code por fase, hasta tres intentos, compactación a 150 000 y máximo de salida 32 000 según el lanzador histórico. Verifica compatibilidad de la versión local. Limita la conexión al servidor de laboratorio en 127.0.0.1:18080 con credencial efímera. Bloquea cualquier alternativa de pago o envío externo.
+4. Prueba en CPU con respuestas simuladas el aislamiento, el rechazo de directorios existentes, la interrupción, la recuperación, la validación y el informe. No invoques Claude Code para inferencia durante esta preparación. Reutiliza el código pertinente de [scripts/basalt-lab](scripts/basalt-lab/). lab_window.sh ejecuta otras series y no restaura producción por sí mismo.
+5. Entrega al usuario el resultado de las pruebas locales, la duración estimada, los criterios de parada y el procedimiento de restauración. Solicita autorización específica antes de la ventana GPU. Las autorizaciones anteriores ya se consumieron.
+
+## Qué medir y cómo decidir
+
+- Mide tiempo total desde el inicio de la primera fase hasta la solución validada, con reintentos y verificaciones. Separa carga del modelo, tiempo de agente, herramientas, prefill, generación y evaluación. Registra por fase entradas, tokens de prefijo reutilizado, salidas, razonamiento, TTFT, RAM, VRAM y swap. No guardes prompts privados, claves ni código generado en los informes compartidos.
+- Exige 49/49, revisión ciega de corrección y mantenibilidad, y documenta cualquier diferencia frente al evaluador histórico. Una evaluación local distinta limita la comparación con 9,5/10. No recortes razonamiento para inflar la tasa.
+- Si dominan las lecturas repetidas, investiga reutilización de prefijos y pasadas de prefill. Si domina la generación, compara el control automático con 17/3 mediante varias repeticiones cruzadas. Antes de otra regla MTP mide su cobertura real en Claude Code. Separa diagnóstico de cronometraje.
+
+## Límites operativos
+
+Sin cambios en producción, pesos, controladores, kernel, BIOS ni parámetros eléctricos. No borres modelos, imágenes, benchmarks o trabajo de otros asistentes. Cualquier modificación de Basalt debe hacerse en una copia independiente. No hagas commits ni push sin autorización nueva. En una futura ventana autorizada, monta los pesos en solo lectura y prepara restauración automática incluso ante error. Comprueba después servicio, identidad del contenedor, configuración, autenticación, contexto y retirada del laboratorio. Documenta mediciones, estimaciones e hipótesis por separado en BASALT-OPTIMIZATION.md.

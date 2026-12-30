@@ -480,3 +480,59 @@ La regla cambió 280 de 2902 decisiones (9,65 %). La única llamada a herramient
 1. Reproducir la referencia de [LOCAL-QUALITY.md](LOCAL-QUALITY.md) con Basalt 0.12.0 original, ajustes automáticos, 262 144 tokens, reserva de 2048 MiB y el plan v2 ya guardado. Priorizar tiempo hasta solución válida. Preservar el mismo protocolo de seis fases con Claude Code y pruebas ocultas independientes. Medir duración por fase, reintentos, herramientas, tokens de entrada, prefijo reutilizado, TTFT, generación y memoria. Comparar con 33,6–36,9 min históricos solo como contexto.
 2. Antes de ejecutar, adaptar una copia de `~/strata-poc/bench/cc/run_cc.sh` para el puerto aislado, credencial efímera y directorio nuevo. El original apunta a 8080, crea commits por fase y al reanudar puede descartar trabajo. No ejecutarlo sobre un directorio existente. Aislar el agente de los tests ocultos, credenciales y soluciones anteriores. No usar evaluadores externos de pago. Una revisión local ciega debe consignar la diferencia de evaluador con las notas históricas.
 3. Exigir 49/49 y revisión de mantenibilidad antes de considerar cambios. Si dominan las lecturas repetidas, medir prefijos y pasadas de prefill. Si domina decode y hay suficiente cobertura de ventanas elegibles, contrastar 17/3 y el control automático en orden cruzado y con varias tareas. Posponer otra variante MTP hasta demostrar beneficio reproducible en tiempo total sin regresiones. No se autoriza otra ventana GPU con esta revisión.
+
+## Preparación del benchmark cvtask para 0.12.0 · Claude Code, 30 de diciembre de 2026
+
+**Preparado y probado en CPU. Sin inferencia, sin GPU y sin tocar producción.** Producción comprobada en solo lectura: `mistral.service` activo, contenedor `mistral` (d881ff218282) con `basalt:0.12.0`, contexto 262 144, autenticación obligatoria (401 sin clave). Código en [scripts/basalt-lab/cvtask/](scripts/basalt-lab/cvtask/README.md).
+
+### Qué se reutiliza y qué cambia respecto a run_cc.sh
+
+- **Mismo protocolo.** Plan v2 de Opus ya guardado (`bench/cvtask/plan-opus2/PLAN.md`, sin regenerar), `SPEC.md`, seis fases, una sesión nueva de `claude -p` por fase, puerta automática idéntica (tests verdes, entrada `## Step N`, tests nuevos, alcance, tests prometidos en PROGRESS.md), hasta tres intentos, compactación a 150 000 y salida máxima de 32 000. El código de partida sale de `git archive HEAD` de vision-ad (c821389, árbol limpio), equivalente a la copia de archivos del histórico.
+- **Sin Git.** Cada fase aceptada es un punto de recuperación en `ckpt/<fase>/` y el alcance se comprueba contra un manifiesto SHA-256 de la copia original. `--resume` solo actúa sobre una carpeta creada por el propio lanzador. Reconstruye `work/` desde la copia de solo lectura `base/` y el último punto de recuperación, y descarta la fase sin terminar.
+- **Rechazos.** Una carpeta existente, el puerto 8080, la falta de clave del laboratorio y las rutas dentro de `strata-poc`, `projects` o carpetas de configuración. También aborta si el servidor no sirve `mistral5-nano`.
+- **Aislamiento con bubblewrap.** El agente no tiene red propia: un relé de bytes hacia 127.0.0.1:18080 es su única salida. `/tmp`, `/run` y `/home` son privados. Solo ve el espacio de trabajo, su propia carpeta de configuración (nueva para cada ejecución), el binario de Claude Code y el entorno Python de vision-ad en solo lectura. No ve `~/strata-poc` (pruebas ocultas, referencia, ejecuciones anteriores), este repositorio, `~/.claude*`, `~/.ssh`, la clave de producción ni las carpetas `base/`, `logs/` y `ckpt/` de su ejecución. Sin `ANTHROPIC_API_KEY`, por lo que no hay alternativa de pago. La clave efímera del laboratorio está en su entorno porque Claude Code la necesita. Solo abre el servidor de laboratorio y se vacía al cerrar la ventana.
+- **Compatibilidad.** Claude Code local 2.1.358 (el histórico usó 2.1.332). Conserva `--max-turns` (oculta), `--output-format stream-json`, `--strict-mcp-config` y las variables `CLAUDE_CODE_AUTO_COMPACT_WINDOW` y `CLAUDE_CODE_MAX_OUTPUT_TOKENS`. No se ha comprobado con inferencia real.
+
+### Pruebas en CPU con respuestas simuladas
+
+`test_cvtask.py` usa un servidor de laboratorio falso y un `claude` falso que edita archivos y emite stream-json como Claude Code. Batería completa: unos 8 minutos.
+
+| Prueba | Resultado |
+|---|---|
+| Rechazos: carpeta existente, puerto 8080, carpeta en `~/projects`, sin clave, `--resume` ajeno, modelo distinto | Correctos. No se crea nada |
+| Ejecución de tres fases con un intento fuera de alcance y otro con un test que falla | Ambos rechazados y aceptados en el segundo intento. Sin `.git` y puntos de recuperación correctos |
+| Sondas desde dentro del sandbox | No legibles: `~/strata-poc`, `test_hidden.py`, este repositorio, vision-ad original, `~/.claude`, `~/.ssh`, `~/.claude-code-router`, otra ejecución, el archivo de clave, `base/`, `logs/` y `ckpt/`. Sin conexión a 1.1.1.1:443, 192.168.1.199:8080 ni 127.0.0.1:8080. El laboratorio responde 200. Solo `ANTHROPIC_AUTH_TOKEN` como credencial |
+| Interrupción con SIGTERM a mitad de la fase 2 | Sale con 130 en menos de 20 s, sin procesos del sandbox vivos. Se conserva la fase 1 |
+| Reanudación tras dejar basura en `work/` | Basura eliminada, fase 1 intacta, fases 2 y 3 completadas |
+| Tiempo límite del agente (4 s) | rc 124, fase marcada como abierta, sin procesos vivos |
+| Evaluación con un test oculto de prueba | Aciertos, fallos y nombres correctos. Archivos cambiados limitados al alcance. No se puede repetir sobre una evaluación existente |
+| Informe | Solo números. Sin la clave, sin el prompt y sin código. La prueba detectó que el motivo de rechazo podía citar una línea del test generado. Corregido: el informe guarda categorías |
+
+Coste de la puerta medido con el `claude` falso: unos 28 s por intento (varias ejecuciones de `./t` con el entorno de vision-ad). Es tiempo de CPU del coordinador. Se mide aparte como `gate_overhead_s` y también existía en el histórico.
+
+### Qué medirá la ventana
+
+- Por intento y fase: tiempo total, tiempo esperando al modelo y tiempo en herramientas (por la hora de llegada de cada línea del stream), tokens de entrada, prefijo reutilizado, salida, contexto máximo y compactaciones.
+- Del motor, por fase y a partir de `docker logs -t`: peticiones, tokens de prompt y reutilizados, segundos de prefill, tokens y segundos de generación, y TTFT mediana y máxima. **Los tokens de razonamiento no aparecen en ese registro.** No se cuentan en esta versión.
+- RAM, VRAM y swap cada segundo (`monitor.py`), carga del motor, parada y restauración de producción.
+- Evaluación en CPU tras restaurar: 49 casos ocultos, tests propios, suite del repositorio, alcance, fuzz diferencial (15 000 casos pow2 y 6 000 mixtos) y geometría de producción. Las salidas brutas quedan en `grade/`, fuera del repositorio.
+
+### Ventana GPU propuesta, pendiente de autorización
+
+- **Comando:** `bash scripts/basalt-lab/cvtask/window_cvtask.sh --authorised-gpu-window`. Comprobación previa en solo lectura con `DRY_RUN=1`: superada a las 21:40, sin detener nada.
+- **Duración estimada:** 40–50 min. Detener producción, unos 5 s. Carga del motor de laboratorio, unos 50 s. Relevo, 34–37 min en el histórico con 0.10.0 más unos 3 min de puertas. Restauración y comprobación, aproximadamente 1 min. La evaluación en CPU va después, con producción ya activa.
+- **Criterios de parada:**
+  - Límite de 120 min para el relevo.
+  - Presión de memoria: `monitor.py` detiene el motor con menos de 700 MiB de VRAM libre o menos de 1200 MiB de RAM durante 5 s.
+  - Menos de 50 GB de RAM tras parar producción (el motor guarda unos 49 GB de expertos en RAM).
+  - Un segundo fallo del motor (el primero se reinicia una vez y el relevo se reanuda).
+  - Ctrl-C del operador.
+- **Restauración:** siempre mediante `trap`, también ante error o señal. Arranca `mistral.service` y verifica:
+  - respuesta 391;
+  - mismo contenedor e imagen;
+  - mismo SHA-256 de `basalt_config.json`;
+  - 401 sin clave y contexto de 262 144;
+  - contenedor de laboratorio eliminado, puerto 18080 cerrado y servicio habilitado.
+
+  El resultado queda en `window.json`.
+- **Revisión ciega pendiente:** tras la ventana, una revisión de corrección y mantenibilidad con la rúbrica de `bench-private/cvtask/RUBRIC.md` sobre `vsx/segment.py` y `tests/test_segment.py`, sin decir al revisor la versión ni la ejecución. El evaluador histórico era Opus 5.5 adversarial. Si la revisión la hace otro evaluador, la nota no es directamente comparable con 9 y 9,5.
