@@ -449,3 +449,34 @@ bash lab_window.sh --exclusive-gpu-window --v3-short
 El script imprime la carpeta temporal antes de redirigir el registro a `window.log`. Crear un archivo vacío llamado `finish` en esa carpeta interrumpe la serie antes del siguiente arranque. Al terminar, restaurar el servicio y comprobar `python3 -B wait_ready.py 8080`, el identificador de contenedor y el hash de la configuración. Verificar que se retiró el contenedor temporal y se vació la clave.
 
 Con la ruta impresa guardada en `lab`, regenerar los resultados en un directorio nuevo mediante `python3 -B v3/summary.py "$lab" "$lab/export"`. El análisis requiere los registros y las respuestas originales de las seis ejecuciones. Conservar en Git únicamente el CSV y el JSON de la exportación v3. Los temporales contienen código generado y trazas de diagnóstico.
+
+## Revisión independiente de v3 y decisión de continuidad · 30 de diciembre de 2026
+
+**Mantener v3 desactivada. Priorizar la referencia de cvtask con 0.12.0.** Se regeneraron los dos archivos de resultados desde las seis series de `/tmp/basalt-coder.8QVVShj4` mediante v3/summary.py. La comparación binaria con los archivos del commit c748365 no mostró diferencias. Pasaron las cuatro pruebas de v3. No se repitió inferencia en esta revisión.
+
+| Solicitudes cronometradas | Desactivada, s | Activada, s | Diferencia, s | Diferencia de tokens | De ellos, razonamiento |
+|---|---:|---:|---:|---:|---:|
+| Python (6 por condición) | 97,560 | 111,141 | +13,581 | +1736 | +1629 |
+| Herramienta (2) | 35,448 | 30,894 | −4,554 | −303 | −309 |
+| SQL (2) | 10,960 | 9,297 | −1,663 | −132 | −122 |
+| Total (10) | 143,968 | 151,332 | +7,364 | +1301 | +1198 |
+
+La tasa Python media subió un 2,16 % y el tiempo Python acumulado aumentó un 13,92 %. En las cinco tareas juntas el aumento de tiempo fue del 5,12 %. Comparando solo las últimas dos series con idéntica capacidad, on2 tardó 4,826 s más que off2 y bajó de 108,27 a 105,69 t/s en Python. Dos arranques por condición, una función Python y distintas longitudes de razonamiento impiden extraer una conclusión causal. No comparar tasas absolutas con v2 como si fueran un A/B entre motores.
+
+**Alcance de la regla.** [check.py](scripts/basalt-lab/v3/check.py) ahora delimita las peticiones mediante decode_windows, comprueba los finales y coteja los borradores solicitados con los disponibles en la ventana siguiente dentro de cada petición. Estas comprobaciones corresponden al ensayo corto con espacio de contexto suficiente. El diagnóstico onDiag dio los siguientes recuentos.
+
+| Petición | Ventanas | Elegibles según los filtros | Reducciones |
+|---|---:|---:|---:|
+| code0 | 674 | 660 | 40 |
+| code1 | 568 | 557 | 92 |
+| code2 | 887 | 867 | 133 |
+| tool | 588 | 0 | 0 |
+| sql | 185 | 179 | 15 |
+
+La regla cambió 280 de 2902 decisiones (9,65 %). La única llamada a herramienta instrumentada quedó fuera en su totalidad. El registro no distingue qué filtro la excluyó. No atribuirle el ahorro medido en las llamadas a herramienta sin instrumentación ni generalizar a todas las herramientas. La condición greedy y las exclusiones de gramática hacen especialmente importante comprobar la cobertura en el cliente real. Mantener intactas las restricciones de gramática.
+
+### Próximo ensayo propuesto, pendiente de autorización
+
+1. Reproducir la referencia de [LOCAL-QUALITY.md](LOCAL-QUALITY.md) con Basalt 0.12.0 original, ajustes automáticos, 262 144 tokens, reserva de 2048 MiB y el plan v2 ya guardado. Priorizar tiempo hasta solución válida. Preservar el mismo protocolo de seis fases con Claude Code y pruebas ocultas independientes. Medir duración por fase, reintentos, herramientas, tokens de entrada, prefijo reutilizado, TTFT, generación y memoria. Comparar con 33,6–36,9 min históricos solo como contexto.
+2. Antes de ejecutar, adaptar una copia de `~/strata-poc/bench/cc/run_cc.sh` para el puerto aislado, credencial efímera y directorio nuevo. El original apunta a 8080, crea commits por fase y al reanudar puede descartar trabajo. No ejecutarlo sobre un directorio existente. Aislar el agente de los tests ocultos, credenciales y soluciones anteriores. No usar evaluadores externos de pago. Una revisión local ciega debe consignar la diferencia de evaluador con las notas históricas.
+3. Exigir 49/49 y revisión de mantenibilidad antes de considerar cambios. Si dominan las lecturas repetidas, medir prefijos y pasadas de prefill. Si domina decode y hay suficiente cobertura de ventanas elegibles, contrastar 17/3 y el control automático en orden cruzado y con varias tareas. Posponer otra variante MTP hasta demostrar beneficio reproducible en tiempo total sin regresiones. No se autoriza otra ventana GPU con esta revisión.

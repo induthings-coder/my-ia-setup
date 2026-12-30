@@ -17,17 +17,33 @@ def check(folder):
     if folder.name == 'diag17':
         print(json.dumps(replay.summarize(folder)))
     elif folder.name == 'onDiag':
-        changes = ends = 0
-        for line in (folder/'draft.log.steps').read_text().splitlines():
-            width, available, neural, eligible, original, want, end = map(int,line.split())
-            change = eligible and (width,available,neural,original) == (3,3,2,3)
-            if want != original - int(change):
-                raise ValueError('Decisión MTP inesperada')
-            changes += int(change)
-            ends += end
-        if not changes or ends != len(rows):
-            raise ValueError('Diagnóstico incompleto o regla inactiva')
-        print('Reducciones MTP', changes)
+        steps = (folder/'draft.log.steps').read_text().splitlines()
+        calls = (folder/'runs.jsonl').read_text().splitlines()
+        offset = total = 0
+        for row, line in zip(rows, calls, strict=True):
+            count = json.loads(line)['timings']['decode_windows']
+            batch = steps[offset:offset+count]
+            if count <= 0 or len(batch) != count:
+                raise ValueError('Faltan ventanas de diagnóstico')
+            offset += count
+            changes = candidates = 0
+            previous = None
+            for i, step in enumerate(batch):
+                width, available, neural, eligible, original, want, end = map(int, step.split())
+                if (eligible not in (0,1) or end != int(i == count-1)
+                        or (previous is not None and available != previous)):
+                    raise ValueError('Secuencia de borradores incoherente')
+                change = eligible and (width,available,neural,original) == (3,3,2,3)
+                if want != original - int(change):
+                    raise ValueError('Decisión MTP inesperada')
+                previous = want
+                changes += int(change)
+                candidates += eligible
+            print(row['name'], 'ventanas', count, 'elegibles', candidates, 'reducciones', changes)
+            total += changes
+        if not total or offset != len(steps):
+            raise ValueError('Sobran ventanas o la regla está inactiva')
+        print('Reducciones MTP', total)
     return rows
 
 
