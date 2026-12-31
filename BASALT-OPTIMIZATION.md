@@ -2,6 +2,8 @@
 
 ## Estado vigente · 31 de diciembre de 2026
 
+**Plan cerrado.** Conservar Basalt 0.12.0 original. Ver el [acta de cierre](#cierre-del-plan-de-trabajo--31-de-diciembre-de-2026) al final, con lo hecho, lo descartado y las condiciones para reabrir. Las propuestas de las secciones históricas no son trabajo pendiente.
+
 **Dictamen 4J. No se alcanza el objetivo conjunto.** Batchtask real superó 437/437 casos con 104,65 tokens/s en 18 min 31 s de intentos. En cvtask 4D las cuatro entregas pasaron 49/49 con 116,63 tokens/s ponderados y 6,5–8/10 tras revisión. Conservar Basalt 0.12.0 original. Producción restaurada y verificada. La autorización de una ventana queda consumida. Ver [agregados](scripts/basalt-lab/results/2026-12-31/batchtask-4j.json) y dictamen al final.
 
 ## Historial de 4I
@@ -1077,3 +1079,31 @@ Subagente nuevo de Opus 5.6 sobre una copia del paquete anónimo review-ed73rm4_
 - No se alcanza de forma acreditada el objetivo de 9,5/10. La nota no es comparable con las de cvtask.
 
 **Aplicación.** El método pasa al trabajo diario con [mistral-relay.py](scripts/mistral-relay.py) y su [guía](MISTRAL-RELAY.md). Plan de Opus, una sesión de Mistral por paso, puerta con las pruebas del proyecto y revisión final de Opus. Las instrucciones piden probar el último valor aceptado y el primero rechazado de cada límite. Es una recomendación general, sin casos privados. Su efecto no está medido.
+
+## Cierre del plan de trabajo · 31 de diciembre de 2026
+
+**El plan queda cerrado a petición del usuario.** Las listas de experimentos y ventanas propuestas de las secciones anteriores son historial y no trabajo pendiente. Se conserva Basalt 0.12.0 original con los ajustes de producción. No hay autorización GPU vigente.
+
+| Línea de trabajo | Estado | Motivo | Condición para reabrir |
+|---|---|---|---|
+| Referencia de cvtask con 0.12.0 | Hecha | Ocho entregas completas, 49/49 en todas, 14,6 a 25,2 min | Versión nueva del motor o del modelo |
+| Segunda tarea independiente, Batchtask | Hecha | 437/437 en una ejecución, revisión ciega 9,0/10 | Igual |
+| Relé, aislamiento, supervisión y restauración | Hecha | Cero cancelaciones desde 4C, producción restaurada en todas las ventanas | Fallo nuevo |
+| Contrato de identificadores | Hecho | Cuatro entregas de 4D correctas | No aplica |
+| Perfil de expertos para programación, A1 y B1 | Descartada | Sin mejora demostrada | Evidencia nueva sobre la mezcla real de tareas |
+| Regla MTP v3 | Descartada | Tiempo total un 5,1 % mayor en diez peticiones | Medir antes el coste marginal por borrador |
+| Reparto explícito por fases | Descartada | Sin ventaja en dos ejecuciones por variante | No aplica |
+| Corte tras tres reintentos | Descartada | Cancela fallos transitorios recuperables | Señal que distinga los fallos persistentes |
+| 17 trabajadores y spec 3 frente a automático | Aplazada | El control automático eligió 17 trabajadores en siete de las ocho ejecuciones de 4B a 4D. Solo quedaría por aislar spec 3 | Que el automático elija 26 de forma habitual |
+| Pasadas de prefill y reutilización de prefijos | Aplazada | Reutilización del 92 al 96 % en cvtask. El prefill supuso unos 107 s de 1111 s en Batchtask | Trabajo habitual con contextos largos en frío |
+| Kernels AVX2 y CUDA | Aplazada | Sin mejora general acreditada, dificultad alta | Perfilado que señale un coste dominante |
+| Validación concurrente y caché de imágenes del laboratorio | Aplazada | Ahorro estimado de 40 a 56 s por relevo, solo afecta al laboratorio | Nuevas series de cvtask |
+| Estabilidad en sesiones de horas | Sin medir | Ninguna ventana superó los 47 min | Se observará con el uso diario |
+
+**Objetivos.** Corrección funcional, alcanzada en las dos tareas. Velocidad de 135 a 150 tokens/s, no alcanzada, con 116,6 en cvtask 4D y 104,7 en Batchtask. Calidad de 9,5/10 sostenida, no acreditada. El punto débil repetido son las pruebas propias del modelo en los límites numéricos, por lo que se mantiene la revisión final de Opus.
+
+**Reproducibilidad.** Los registros originales de v2 y v3 estaban en /tmp y ya no existen. Quedan los agregados en Git, que no se pueden regenerar desde el origen. Los originales de cvtask y Batchtask siguen en ~/basalt-cvtask-runs/ y ~/basalt-batchtask-runs/.
+
+**Restos por limpiar, con autorización expresa.** Cuatro imágenes experimentales sin contenedor, `basalt:0.12.0-coder`, `-coder-trace`, `-coder-v2` y `-coder-v3`, con unos 9 GB propios. La etiqueta `basalt:0.12.0-test` apunta a la imagen de producción y solo sobra el nombre. No se ha borrado nada.
+
+**Continuidad.** El trabajo sigue en [mistral-relay.py](scripts/mistral-relay.py) con tareas reales. No es una fase de este plan.
