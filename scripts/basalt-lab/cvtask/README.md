@@ -165,3 +165,27 @@ use needs a new authorisation.** Result: the contract works, the ownership note 
 
 `review_probe.sh <run>` also runs `signed_oracle.py` (144 cases) on 4D runs. `profile_canvas.sh` and `compare_canvas.sh`
 measure the slow canvas test on CPU, about 20 s and 60 s. `pair.py` takes one control and one owners run.
+
+## Phase 4E · CPU review of 4D
+
+On this host, with Bubblewrap available, from this directory:
+
+```bash
+runs=~/basalt-cvtask-runs
+bash audit4e.sh "$runs"/20261231-{114339,124901,120245,122359}/work
+nice -n 16 bash compare_gates.sh "$runs/20261231-114339"
+```
+
+The audit copies only vsx/ and the submitted test module into private temporary directories.
+It checks 500 deterministic scenes per submission using scalar interpolation, the specified
+SciPy smoothing, a coordinate set for provenance and a flood fill. It also checks input
+preservation, Python output types and order reversal. Exit 0 for baseline means all own tests
+pass. For a fault, 1 means pytest detected it and 0 means the fault survived. Mutations
+reject negative IDs, omit smoothing from fuse_tiles, order x before y or round mean scores
+through float32. These four faults are different from the earlier 16-fault study. For blinded
+assessment, randomize copies outside the repository and keep the mapping from the reviewer.
+
+compare_gates.sh runs the two actual suites in separate read-only namespaces on a finished
+workspace. It compares all test names and rejects skips, errors and failures. The order is
+serial, concurrent, concurrent, serial. No active relay calls this experiment. Keep the scope
+check before any data access and keep the data mounts restricted to the data group.

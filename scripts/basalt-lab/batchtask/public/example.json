@@ -1,0 +1,10 @@
+[
+  {"lo":2,"hi":12,"events":[
+    {"tenant":"z","job":"x","attempt":0,"start":1,"end":6,"status":"ok","tokens":100},
+    {"tenant":"z","job":"x","attempt":1,"start":4,"end":9,"status":"failed","tokens":20},
+    {"tenant":"z","job":"y","attempt":0,"start":0,"end":5,"status":"ok","tokens":5},
+    {"tenant":"a","job":"x","attempt":0,"start":7,"end":12,"status":"ok","tokens":4}
+  ]},
+  {"lo":0,"hi":1,"events":[]},
+  {"lo":1,"hi":1,"events":[]}
+]

@@ -1,0 +1,59 @@
+{
+  "public": {
+    "report": {
+      "total": 3,
+      "passed": 3,
+      "seconds": 0.152
+    }
+  },
+  "private": {
+    "sweep": {
+      "total": 96,
+      "passed": 96,
+      "seconds": 0.11
+    },
+    "sql": {
+      "total": 96,
+      "passed": 96,
+      "seconds": 0.121
+    },
+    "summary": {
+      "total": 98,
+      "passed": 98,
+      "seconds": 0.116
+    },
+    "report": {
+      "total": 147,
+      "passed": 147,
+      "seconds": 0.575
+    }
+  },
+  "mismatches_by_negative_control": {
+    "intervals": 94,
+    "sql": 79,
+    "precision": 25,
+    "validation": 4,
+    "conflicts": 2,
+    "billing": 89,
+    "clipping": 83
+  },
+  "empty_starter_rejected": true,
+  "public_sha256": {
+    "SPEC.md": "0b499bd0323b9a0615acfc1df2b1a85bdce5b5a4e509003268cae3616e96cabc",
+    "example.json": "8b6c37996e63619eb590443b0c17fb7d214491d729422cb223c27c34bbcab6dd",
+    "expected.json": "da62c4e36fe200bc3eb58343fc874dca69d076035bfd8eaea9aee75cc1699b46",
+    "report.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "schema.sql": "a4839032d67712126f31dfd4033577b79b4322c13cf571cea790b876180a9e6e",
+    "summary.ts": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "sweep.cpp": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "winners.sql": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "private_sha256": {
+    "cases.py": "1af7d828d9281566fda41d2d8596341077b9ce5d3ecbd1a6717463c19cadf3d0",
+    "controls.py": "108f9d709cfc2457bd5a25b0f10af98c85cd9dc291c727680c486463c8794c2a",
+    "ref/report.py": "f4ba3c111d0e2cabc9bea2ef861977aea24ceff9d9c588f3a6c9ea1ec2ea7220",
+    "ref/summary.ts": "2cdb4e7f27d241efaf667fe1218bc2df65d4f6cfe7b10915318c5627b5d629b9",
+    "ref/sweep.cpp": "826dd5a9d33cd6f8f5a1c4d8cb7890fe361a691e50918d061784e311c6da8b94",
+    "ref/winners.sql": "57be7938b98c4975456cc0aeeec7517208f6aeac96ec04983fe3e6ac773c7435"
+  }
+}

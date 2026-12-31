@@ -2,6 +2,10 @@
 
 ## Estado vigente · 31 de diciembre de 2026
 
+**4E en CPU.** Revisión local de las cuatro entregas de 4D, ensayo de validación concurrente y [Batchtask v1](scripts/basalt-lab/batchtask/README.md) calibrado con una referencia CPU. La batería privada tiene 437 casos. El modelo aún no ha ejecutado esta tarea. Ver el registro de 4E al final. No hubo ventanas GPU ni intervenciones en producción.
+
+## Historial de 4C
+
 **4C cerrada.** Dos entregas en 24,1 y 16,3 min con 49/49 ocultos en cada una. Cero cancelaciones en 157 peticiones. Queda una ambigüedad sobre identificadores negativos. Ver [informe de 4C](scripts/basalt-lab/results/2026-12-31/cvtask-4c.json) y el diagnóstico al final de este documento. Producción restaurada. Sin autorización GPU vigente.
 
 ## Historial de 4B
@@ -795,3 +799,60 @@ La entrega de las 06:34, con 10/10 anterior, también rechaza identificadores ne
 1. Revisión ciega de las entregas de 4D con el contrato incluido, sin GPU.
 2. Cambiar de tarea. cvtask ya no discrimina en corrección, con ocho entregas completas y 49/49 en todas. Preparar en CPU una tarea de varios módulos, con pruebas ocultas nuevas.
 3. Mantener motor y configuración. Cualquier ventana GPU requiere autorización nueva.
+
+## Fase 4E · Revisión y nuevo benchmark en CPU · 31 de diciembre de 2026
+
+**Alcance.** Base 28cba87. Ninguna inferencia, consulta a la GPU, ventana, reinicio, cambio de contenedor ni ajuste de producción. Ejecuciones locales de baja prioridad en CPU con Bubblewrap y sin dispositivos GPU. No se modificaron las entregas de 4D, vision-ad ni las baterías originales. Los recursos y pruebas privadas siguen fuera del repositorio compartido.
+
+### Revisión de 4D
+
+[Resultados](scripts/basalt-lab/results/2026-12-31/cvtask-4e.json) y [reproducción](scripts/basalt-lab/cvtask/README.md). Se prepararon cuatro copias con etiquetas aleatorias y se separó su correspondencia hasta inspeccionar el código y ejecutar las pruebas. **Cegamiento parcial** porque el mismo asistente había visto los resultados y parte del código durante la revisión de avance. El oráculo es una implementación distinta. Sigue pendiente una revisión independiente por otra persona o sesión sin ese contexto.
+
+| Ejecución | Ocultos previos | Propios previos | Escenas adicionales | Fallos detectados por pruebas propias | Máximo de geometría / RSS |
+|---|---:|---:|---:|---|---:|
+| 114339 | 49/49 | 89/89 | 500/500 | Suavizado y precisión | 3,05 s / 844 MiB |
+| 120245 | 49/49 | 97/97 | 500/500 | Signo y suavizado | 1,92 s / 905 MiB |
+| 122359 | 49/49 | 109/109 | 500/500 | Signo y suavizado | 2,04 s / 903 MiB |
+| 124901 | 49/49 | 101/101 | 500/500 | Signo y suavizado | 2,94 s / 844 MiB |
+
+Los 500 casos son iguales para cada entrega, con semilla 41027. Las 2000 comparaciones incluyen interpolación escalar, suavizado por tesela con la misma primitiva SciPy exigida por contrato, máximos, regiones por recorrido de vecinos, procedencia, orden inverso, tipos y conservación de entradas. El control original de 144 casos con identificadores de signo y las comprobaciones adicionales de rechazo de booleanos, flotantes e identificadores repetidos ya habían pasado al verificar 4D. Los tiempos de geometría y RSS proceden de los registros privados originales.
+
+**Valoración local provisional según la rúbrica de cvtask, 10/10 en las cuatro.** Parte A completa. En B1 no apareció otro fallo de contrato. B2 cumple precisión y límites medidos. B3 conserva API, tipos y entradas en las comprobaciones. B4 documenta la limitación de resolución y comparte la fusión. B5 incluye valores independientes, validación y uniones con plan_tiles. No acredita por sí sola el umbral de revisión independiente. Las implementaciones de control recalculan mapas para la procedencia. Las de reparto conservan mapas preparados. La de 120245 recorre las teselas por región y podría escalar peor con mucha fragmentación. No se demostró una regresión en la geometría probada.
+
+**La cobertura sigue discriminando.** Se ejecutaron las pruebas propias sin cambios y luego con cuatro fallos deliberados, uno por proceso sobre copias. Cada batería detectó dos de cuatro. Todas detectaron omitir suavizado en fuse_tiles. Tres detectaron rechazar índices negativos y solo una la pérdida de precisión de la media. Ninguna detectó intercambiar x e y en el orden de regiones. Esto mide la sensibilidad de las pruebas, sin atribuir esos defectos al código entregado. No comparar este recuento directamente con los 16 fallos de la revisión de 4C.
+
+### Ensayo CPU de validación
+
+**Hipótesis.** Solapar las pruebas generales y las que usan datos permite ahorrar tiempo sin alterar funciones de vision-ad. Se ejecutó compare_gates.sh sobre la copia final 114339, en orden serie, concurrente, concurrente, serie. Dos espacios de nombres separados, acceso de solo lectura y datos visibles únicamente en el grupo correspondiente. Se comprobó igualdad de los 169 identificadores de prueba con multiplicidad, sin fallos, errores ni omisiones.
+
+| Modo | Medidas | Media |
+|---|---|---:|
+| Serie | 29,078 y 29,034 s | 29,056 s |
+| Concurrente | 20,075 y 19,377 s | 19,726 s |
+
+**Medido** en esta copia, 9,330 s menos por comprobación (32,1 %). **Extrapolación** a seis repeticiones idénticas, unos 56 s. Dos observaciones por modo en un solo estado final no demuestran el ahorro con agentes activos. No se midió memoria máxima conjunta. Mantener el lanzador original hasta validar la memoria, la interrupción de ambos procesos, la propagación de errores y el control de alcance anterior al acceso a datos. No sumar esta estimación a la caché experimental de 4D.
+
+### Batchtask v1
+
+[Contrato público](scripts/basalt-lab/batchtask/public/SPEC.md) · [Procedimiento](scripts/basalt-lab/batchtask/README.md) · [Calibración](scripts/basalt-lab/results/2026-12-31/batchtask-4e.json).
+
+Se diseñó una tarea nueva de informes de inferencia por lotes con reintentos, concurrencia, ventanas temporales y aritmética exacta. Tres auxiliares probados por separado y un informe integrado. La referencia y el generador de casos se implementaron por separado durante esta fase. El evaluador compara resultados fuera de los espacios del candidato. Las salidas esperadas, los controles negativos y la solución de referencia están solo en ~/strata-poc/bench-private/batchtask-v1/ con permisos del propietario. El paquete público contiene exclusivamente contrato, esquema, ejemplos, archivos iniciales y directorio de pruebas. No incluir informes ni archivos privados en la entrada del modelo.
+
+| Área | Referencia CPU |
+|---|---:|
+| C++20, unión y concurrencia | 96/96 |
+| SQLite, selección de reintentos | 96/96 |
+| TypeScript, orden y redondeo exactos | 98/98 |
+| Python, integración y validación | 147/147 |
+| Total privado | 437/437 |
+| Ejemplos públicos adicionales | 3/3 |
+
+La primera calibración de 413 casos solo detectó el fallo de precisión en uno. Se añadieron 24 comparaciones cercanas antes de congelar v1. La versión final rechazó la plantilla vacía y las siete referencias defectuosas. Las discrepancias fueron 94 en intervalos, 79 en SQL, 25 en precisión, 4 en validación, 2 en conflictos, 89 en contabilización y 83 en recorte. Una repetición reprodujo las huellas, los recuentos y los controles. Node del sistema falló con ERR_NO_TYPESCRIPT. Se usó el Node local v22.23.4 con soporte TypeScript montado de solo lectura. No hubo descargas.
+
+**Límites y decisión.** Estas mediciones son de calibración. No hay dato de Mistral en Batchtask. Los casos se relacionan entre sí y el juez de salidas no acredita por sí solo el uso de los auxiliares, la complejidad ni la calidad de las pruebas propias. Se exige revisión adicional. CUDA y rendimiento de inferencia quedan fuera de esta fase CPU. Conservar la configuración actual del motor.
+
+### Continuación propuesta · 4F
+
+1. Revisión externa ciega de 4D. Entregar únicamente código y pruebas anonimizados, especificación 4D y rúbrica. No mostrar tiempos, etiquetas de variante ni este informe.
+2. En CPU, adaptar el lanzador de agentes al paquete público de Batchtask, probarlo con un agente simulado y verificar aislamiento, compilación, errores, límites, interrupción y ausencia de pistas privadas. Fijar antes de medir la revisión de arquitectura y pruebas propias.
+3. Reservar la batería privada para entregas cerradas. Para comparar cambios de motor, medir primero una referencia y usar conjuntos nuevos para optimización. Requerir autorización nueva antes de cualquier ventana GPU.

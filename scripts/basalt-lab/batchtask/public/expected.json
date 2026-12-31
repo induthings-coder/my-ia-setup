@@ -1,0 +1,6 @@
+[
+  [{"tenant":"a","jobs":1,"ok":1,"tokens":4,"busy":5,"peak":1,"rate":"0.800"},
+   {"tenant":"z","jobs":2,"ok":1,"tokens":5,"busy":7,"peak":2,"rate":"0.714"}],
+  [],
+  {"error":"invalid"}
+]

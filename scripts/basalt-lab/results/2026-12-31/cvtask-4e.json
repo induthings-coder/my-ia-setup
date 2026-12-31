@@ -1,0 +1,22 @@
+{
+  "protocol": "4E CPU",
+  "source": "cvtask-4d.json",
+  "review": "local, partially blinded, not independent",
+  "scenes_per_submission": 500,
+  "seed": 41027,
+  "mutations": ["signed", "smoothing", "ordering", "precision"],
+  "submissions": [
+    {"run":"20261231-114339","sample":0,"scenes_passed":500,"baseline_passed":true,"detected":["smoothing","precision"],"max_geometry_s":3.05,"max_mib":844},
+    {"run":"20261231-120245","sample":2,"scenes_passed":500,"baseline_passed":true,"detected":["signed","smoothing"],"max_geometry_s":1.92,"max_mib":905},
+    {"run":"20261231-122359","sample":3,"scenes_passed":500,"baseline_passed":true,"detected":["signed","smoothing"],"max_geometry_s":2.04,"max_mib":903},
+    {"run":"20261231-124901","sample":1,"scenes_passed":500,"baseline_passed":true,"detected":["signed","smoothing"],"max_geometry_s":2.94,"max_mib":844}
+  ],
+  "gate_experiment": {
+    "run":"20261231-114339",
+    "same_test_multiset":true,
+    "tests_each":169,
+    "order":["serial","concurrent","concurrent","serial"],
+    "wall_seconds":[29.078,20.075,19.377,29.034],
+    "deployed":false
+  }
+}
