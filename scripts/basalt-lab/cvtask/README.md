@@ -24,11 +24,36 @@ reference, earlier runs), this repo, `~/.claude*`, `~/.ssh`, the production key,
 `ckpt/`. Environment: only what Claude Code needs; no `ANTHROPIC_API_KEY`, so no paid fallback. The lab key is in the
 agent's environment (Claude Code needs it); it only opens the lab server and is wiped when the window ends.
 
+## Phase 4A · Coordinator checks (31 December 2026)
+
+The coordinator invokes pytest directly through [validation.sh](validation.sh). It never executes the editable
+`./t` on the host. The agent can still invoke it in its own sandbox. Collection, core tests and data tests run
+in separate Bubblewrap namespaces with cleared environment, private /tmp, no relay socket or GPU and read-only
+workspace and Python environment. Only the data run loads `test_canvas_determinism.py` and `test_mvtec_io.py`
+with `/data/vis-sandbox/datasets/{mvtec_ad,mvtec_ad2}` mounted read-only. The other test runs see neither dataset.
+The grader alone sees the private fixtures in its respective hidden and differential processes. Each graded pytest
+process gets one writable JUnit file. The application cannot modify the grading copy between pytest invocations.
+
+Both the relay and window check the dataset directories up front. The full grader requires them too. Use
+`SUITE=0` only for partial CPU tests. Treat missing reports, any failed stage, open work, missing cases and unexpected
+skips as incomplete validation. The grader's exit code alone is insufficient. Verify the per-stage codes in grade.json.
+
+[scope.py](scope.py) compares SHA-256 per path across locales and rejects links and special files. Out-of-scope
+edits block the data check and fail the automatic gate. The grader refuses such a workspace. The agent still
+receives a limited diagnostic for core failures. No output from the MVTec tests goes into retry prompts.
+The original six steps and up to three attempts are unchanged.
+
+`logs/checks.tsv` records attempt, operation, start and end (epoch seconds) and exit status. report.py aggregates
+calls, failures and seconds per operation across all attempts. The scope status reports whether manifest comparison
+ran successfully. Actual violations are recorded in coord.tsv. Initial collection precedes the phase timer. Do not
+add these measurements to phase duration. Collection after the gate is reused for logging. Retry feedback reuses
+the failed output. These changes and the split pytest processes affect timing versus the original reference.
+
 ## Running
 
 ```bash
 cd scripts/basalt-lab/cvtask
-CVTASK_TEST_ROOT=/some/tmp python3 -m unittest -v test_cvtask    # CPU, ~8 min (the gate runs ./t several times)
+python3 -B -m unittest -v test_validation test_cvtask  # CPU only, fake agent and server, several minutes
 DRY_RUN=1 bash window_cvtask.sh --authorised-gpu-window          # read-only preflight against live production
 bash window_cvtask.sh --authorised-gpu-window                    # ONLY with a fresh, explicit authorisation
 ```
@@ -36,3 +61,24 @@ bash window_cvtask.sh --authorised-gpu-window                    # ONLY with a f
 Run folders go to `~/basalt-cvtask-runs/<stamp>/` (`work/`, `base/` read-only, `ckpt/`, `logs/`, `grade/`) and
 `<stamp>.window/` (engine log lines, memory samples, `window.json` with the restore checks). `base/` is read-only on
 purpose: `chmod -R u+w` before deleting a run. `grade/` holds raw hidden-test and fuzz output: keep it private.
+
+## Re-grade a completed run on CPU
+
+For a local comparison, use a fresh private directory and the original read-only inputs. Keep raw reports and
+generated source outside Git. Adjust the run timestamp for later experiments. This command includes the full fuzz
+suite. It does not invoke Claude, contact the model or stop any service.
+
+```bash
+set -eu
+umask 077
+original="$HOME/basalt-cvtask-runs/20261231-063415"
+scratch=$(mktemp -d)
+mkdir "$scratch/logs"
+cp -a "$original/work" "$original/run-id" "$scratch/"
+cp "$original/logs/base.sha256" "$scratch/logs/"
+nice -n 15 bash grade.sh "$scratch"
+```
+
+A resumed agent attempt keeps its interrupted stream and configuration. It uses a fresh suffix such as
+`s2.1.resume1.jsonl`. Log readers should use coord.tsv to count completed attempts. The original workspace is
+restored from the latest phase checkpoint before resuming.

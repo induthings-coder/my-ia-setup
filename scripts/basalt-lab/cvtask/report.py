@@ -48,6 +48,23 @@ for ph, (a, b) in spans.items():
         phases[ph]["wall_s"] = round(b - a, 1)
         phases[ph]["gate_overhead_s"] = round(b - a - phases[ph]["agent_s"], 1)
 
+# Phase 4A. The initial collection precedes the phase timer. Keep these
+# independent measurements separate from the historical gate overhead.
+checks = {}
+if (logs / "checks.tsv").exists():
+    with (logs / "checks.tsv").open() as f:
+        for row in csv.DictReader(f, delimiter="\t"):
+            op = row["operation"]
+            if op not in {"ledger_before", "collect_before", "scope", "core", "data", "collect_after", "ledger"}:
+                raise ValueError("Unexpected validation operation")
+            elapsed = float(row["end"]) - float(row["start"])
+            item = checks.setdefault(op, dict(calls=0, failed=0, seconds=0.0))
+            item["calls"] += 1
+            item["failed"] += int(row["rc"] != "0")
+            item["seconds"] += elapsed
+    for item in checks.values():
+        item["seconds"] = round(item["seconds"], 3)
+
 # Engine side, from the lab container's timestamped log: prefill / decode per phase.
 LINE = re.compile(r"^(\S+) .*\bdone\s+pp=(\d+)/(\d+)c\s+([\d.]+)s.*?\btg=(\d+)\s+([\d.]+)t/s.*?\bttft=([\d.]+)s")
 engine = {}
@@ -97,6 +114,8 @@ report = dict(
     grade=json.loads((run / "grade/grade.json").read_text()) if (run / "grade/grade.json").exists() else None,
     window=json.loads((win / "window.json").read_text()) if (win / "window.json").exists() else None,
 )
+if checks:
+    report["checks"] = checks
 for k in ("grade",):
     if report[k]:
         report[k].pop("hidden_failing_detail", None)
@@ -110,6 +129,9 @@ if report["grade"]:
     md.append(f"- Hidden: {g.get('hidden_passed')}/{(g.get('hidden_passed') or 0) + (g.get('hidden_failed') or 0)}; "
               f"own tests {g.get('own_passed')} passed, {g.get('own_failed')} failed; changed files: {g.get('changed_files')}; "
               f"fuzz pow2 {g.get('fuzz_pow2', '-')}, mixed {g.get('fuzz_mixed', '-')}.")
+    if "suite_rc" in g:
+        md.append(f"- Repository tests passed {g['suite_passed']}, failed {g['suite_failed']}, "
+                  f"skipped {g['suite_skipped']}, exit {g['suite_rc']}.")
     md.append("")
 md += ["| Phase | Tries | Wall s | Agent s | Model s | Tool s | Input | Reused | Output | Peak ctx | Compactions |",
        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
@@ -124,6 +146,10 @@ if engine:
         e = engine[ph]
         md.append(f"| {ph} | {e['requests']} | {e['prompt_tokens']} | {e['reused_tokens']} | {e['prefill_s']} | "
                   f"{e['decode_tokens']} | {e['decode_s']} | {e['decode_tps']} | {e['ttft_median_s']} / {e['ttft_max_s']} |")
+if checks:
+    md += ["", "| Validation | Calls | Failed | Seconds |", "|---|---:|---:|---:|"]
+    for op, item in checks.items():
+        md.append(f"| {op} | {item['calls']} | {item['failed']} | {item['seconds']} |")
 if memory:
     md += ["", "- Memory: " + ", ".join(f"{k}={v}" for k, v in memory.items())]
 (run / "report.md").write_text("\n".join(md) + "\n")

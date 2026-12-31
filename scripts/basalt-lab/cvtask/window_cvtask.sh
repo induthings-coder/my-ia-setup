@@ -11,6 +11,8 @@ set -u -o pipefail
 umask 077
 HERE=$(cd "$(dirname "$0")" && pwd); LAB=$(dirname "$HERE")
 [ "${1:-}" = --authorised-gpu-window ] || { echo "Needs an explicit, current authorisation: --authorised-gpu-window" >&2; exit 2; }
+source "$HERE/validation.sh" || exit 4
+check_datasets || exit 4
 RUNS=${RUNS:-$HOME/basalt-cvtask-runs}; LIMIT=$(( ${WINDOW_LIMIT_MIN:-120} * 60 ))
 PROD_CFG=$HOME/strata-poc/basalt/data-prod/basalt_config.json; PROD_KEY=$HOME/strata-poc/basalt/secrets/api_key
 MODELS=$HOME/strata-poc/models/basalt-mistral5; IMAGE=basalt:0.12.0; NAME=basalt-cvtask-lab; PORT=18080

@@ -136,6 +136,13 @@ class Harness(unittest.TestCase):
         report = json.loads((run / "report.json").read_text())
         self.assertEqual(report["phases"]["s2"]["tries"], 2)
         self.assertEqual(report["rejected_runs"], 2)
+        checks = report["checks"]
+        self.assertEqual(checks["core"]["failed"], 1)
+        self.assertEqual(checks["collect_before"]["calls"], 3)
+        self.assertEqual(checks["collect_after"]["calls"], 5)
+        self.assertEqual(checks["scope"]["failed"], 0)
+        self.assertEqual(checks["data"]["calls"], 4)  # out-of-scope attempt excluded
+        self.assertEqual(checks["data"]["failed"], 0)
         self.assertEqual(report["grade"]["hidden_passed"], 1)
         text = (run / "report.json").read_text() + (run / "report.md").read_text()
         for bad in (KEY, "def f1", "ENGINEER", "assert"):
@@ -171,6 +178,10 @@ class Harness(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         self.assertEqual((run / "logs/done.txt").read_text().split(), ["s1", "s2", "s3"])
         self.assertFalse((run / "work/junk.txt").exists())
+        self.assertTrue((run / "logs/s2.1.resume1.jsonl").exists())
+        self.assertTrue((run / "logs/s2.1.jsonl").exists())
+        self.assertEqual(self.coord(run)["s2.1"][3], "ok")
+        self.assertNotIn("s2.2", self.coord(run))
         seg = (run / "work/vsx/segment.py").read_text()
         self.assertEqual(seg.count("def f1"), 1)
         self.assertEqual(seg.count("def f2"), 1)

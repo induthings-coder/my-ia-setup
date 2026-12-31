@@ -582,3 +582,49 @@ Autorizada por el usuario. Subagente nuevo de Claude Code (Opus 5.5, el mismo ti
 ### Pendiente
 - Repetir la ejecución para tener varianza antes de sacar conclusiones de tiempo.
 - Ajustar el evaluador para la suite del repositorio (montar `/data/vis-sandbox` en solo lectura).
+
+## Revisión de Codex del commit 05e5890 · 31 de diciembre de 2026
+
+**Referencia válida para esta ejecución.** Se cotejaron report.json, grade/grade.json, logs/coord.tsv y los archivos window.json y samples.csv de la ejecución 20261231-063415. Se confirman seis fases sin reintentos, 49/49 ocultos, 83/83 propios, 21 000 casos diferenciales sin discrepancias y restauración según los registros. El 10/10 es la valoración ciega comunicada por Claude Code. No se repitió la revisión subjetiva. Los 886,9 s corresponden al relevo, sin incluir la evaluación externa posterior.
+
+**Suite resuelta para esta entrega.** El XML original recogía 163 pruebas. Codex volvió a ejecutar la suite completa en CPU sobre work de la misma ejecución, con Bubblewrap sin red, sin GPU, HOME temporal, directorio de trabajo y entorno vision-ad de solo lectura y solo los dos subdirectorios mvtec_ad y mvtec_ad2 de /data/vis-sandbox/datasets montados en sus rutas originales de solo lectura. OMP_NUM_THREADS y OPENBLAS_NUM_THREADS a 1, PYTHONDONTWRITEBYTECODE=1 y MPLBACKEND=Agg. El comando python -m pytest -q -p no:cacheprovider --tb=no -r f tests terminó al 100 % con código 0, sin fallos ni omisiones. Los siete fallos y dos omisiones no se reprodujeron. Se conservó intacto el informe original.
+
+**Corrección de denominadores.** Los 506,1 s de generación y 162,7 s de prefill representan el 75,7 % y 24,3 % de su suma (668,8 s), o el 57,1 % y 18,3 % del relevo. Los 690,9 s son tiempo del agente. Los 580,6 s estimados por runstats.py usan otros límites y no se suman a los tiempos del servidor. Los 179,9 s de sobrecoste entre agente y fase son un residual, sin desglose medido por comando. Cuatro de 921 muestras tuvieron menos de 2048 MiB libres, mínimo 1962. La reserva configurada no garantiza un mínimo físico continuo.
+
+**Orden recomendado antes de v4.**
+
+1. Aislar el control automático. En scripts/basalt-lab/cvtask/run_cvtask.sh, sandbox_args protege al agente, pero tests y ntests invocan ./t desde el coordinador fuera de Bubblewrap. Incluso la recolección importa código generado. Ejecutar ambas en un entorno sin red, credenciales ni datos de evaluación privados y con un lanzador fiable externo al directorio editable. En grade.sh montar solo los dos conjuntos anteriores para la suite que los necesita. Probar en CPU el aislamiento y los errores antes de otra ventana.
+2. Cronometrar por separado pytest, recolección, ledger y alcance. El lanzador actual llama a ntests al inicio, en gate y en rec. Evitar llamadas redundantes tras comprobar equivalencia sin reducir cobertura. Registrar todo cambio de protocolo.
+3. Tras autorización, obtener dos repeticiones independientes de la referencia automática, con directorios nuevos, mismo modelo, reserva, contexto y plan. Separar tiempo de agente, relevo y evaluación final. Si cambia el protocolo, identificar la serie nueva y evitar mezclar totales. Exigir 49/49, suite completa y fuzz sin discrepancias. Publicar mediana y rango, RAM, VRAM y estabilidad.
+4. Si la calidad se sostiene, priorizar una tarea distinta de varios módulos o long24 para buscar fallos que cvtask ya no discrimina. Comparar después 17/3 con automático si generación sigue dominando. Mantener v3 desactivada. No se ha iniciado otra ventana GPU.
+
+## Fase 4A · 31 de diciembre de 2026 · aislamiento y evaluación en CPU
+
+**Alcance.** Autorización para la fase 4A. Sin nuevas llamadas de inferencia, pruebas GPU, paradas, cambios en producción ni modificaciones de la ejecución de Claude Code. Se emplearon copias temporales y servidor y agente simulados para el ensayo del lanzador. No hay autorización para 4B.
+
+### Cambios del laboratorio
+
+En [cvtask](scripts/basalt-lab/cvtask/README.md), con instrucciones de reproducción:
+
+- [validation.sh](scripts/basalt-lab/cvtask/validation.sh) ejecuta pytest con el intérprete externo del entorno vision-ad en Bubblewrap, red aislada, entorno limpio, /tmp privado, sin GPU ni socket del modelo y con el código de pruebas en solo lectura. El coordinador deja de ejecutar el archivo editable ./t en el host, también durante la recolección y al preparar reintentos. El agente conserva ./t dentro de su propio entorno. Se usa Python en modo aislado para las utilidades del host.
+- La recolección cuenta la suite completa sin montar datos. Solo la invocación separada de test_canvas_determinism.py y test_mvtec_io.py monta en lectura mvtec_ad y mvtec_ad2. No se monta el resto de /data/vis-sandbox. La comprobación previa del lanzador y de la ventana rechaza conjuntos ausentes antes de detener el servicio. grade.sh mantiene separados los casos ocultos, propios, generales y diferenciales. Cada invocación de pytest del evaluador escribe un solo XML de JUnit. El total de suite combina los dos grupos sin añadir otra vez los 83 casos propios.
+- [scope.py](scripts/basalt-lab/cvtask/scope.py) coteja por ruta y SHA-256 sin depender del orden del manifiesto. En la primera copia, diff notificó cambios falsos por el orden de clasificación. La comprobación individual solo encontró PROGRESS.md, tests/test_segment.py y vsx/segment.py. Se rechazan enlaces y entradas especiales. Una edición fuera del alcance bloquea la prueba con datos. Un error del agente o de recolección rechaza el intento.
+- logs/checks.tsv separa recolección previa y posterior, pytest general, datos, alcance y comprobación de tests pendientes. report.py agrega segundos, llamadas y errores por operación. La recolección inicial precede al cronómetro de fase. El tiempo de comprobación ya está incluido, total o parcialmente, en el tiempo del relevo. No sumarlo de nuevo. Se reutilizan el recuento para registrar el intento y la salida de errores para reintentar. No se transmite al agente el detalle de fallos con MVTec.
+- Una prueba de interrupción reveló que tsline.py abre en exclusiva el registro y, al reanudar, chocaba con el nombre anterior. El primer intento tras reanudar falló con código 120 y requirió reintento. El lanzador ahora utiliza un sufijo .resumeN y una configuración nueva, preservando el registro parcial y el último punto de recuperación.
+
+### Resultados de 4A y continuidad
+
+**Reevaluación CPU de la misma entrega, sin una generación nueva.** [Resumen numérico](scripts/basalt-lab/results/2026-12-31/cvtask-4a.json) de la copia de 20261231-063415. Se conservaron los datos de la ejecución original fuera del repositorio. Duraciones de esta comprobación local con otras pruebas de CPU concurrentes, sin inferir aceleración.
+
+| Comprobación | Resultado | Tiempo |
+|---|---|---:|
+| Ocultos | 49/49 | 8,7 s |
+| Propios | 83/83 | 7,4 s |
+| Suite del repositorio, incluidos los propios | 152 generales + 11 en el grupo MVTec, 163/163 sin omisiones | 30,7 s |
+| Diferenciales, geometría y RSS | 15 000 pow2 y 6000 mixtos, cero discrepancias, ambos controles de producción con salida 0 | 150,6 s |
+
+**Validación del lanzador.** Desde scripts/basalt-lab/cvtask ejecutar `python3 -B -m unittest -v test_validation test_cvtask` en el equipo con permisos para Bubblewrap. Cuatro comprobaciones de aislamiento y errores y cuatro de integración con servidor y agente simulados pasaron contando las repeticiones individuales. La primera serie de integración tuvo un error de sintaxis al editar el script durante su ejecución. Se repitió la prueba completa de integración sin editar el archivo en uso y pasó, incluidos dos rechazos esperados y su recuperación. Se repitió además la prueba de interrupción con la corrección del registro y se comprobó que la fase 2 se completó al primer intento, sin repetir la 1. También se verificaron la sintaxis de Bash y Python y git diff --check.
+
+**Medición exploratoria.** En el ensayo simulado de tres fases con cinco intentos, las cuatro llamadas con MVTec sumaron 83,682 s (20,92 s por llamada), las cinco generales 23,322 s y las ocho recolecciones 29,369 s. Un intento fuera de alcance no recibió datos y uno falló intencionadamente en pytest. No comparar esos tiempos directamente con las seis fases de Claude Code. Mantener todos los controles. Cualquier ensayo posterior de reutilización de resultados debe garantizar que las dependencias, la configuración, los datos y el código evaluado no han variado.
+
+**4B pendiente de autorización.** Medir dos repeticiones nuevas con la misma versión del lanzador 4A y el motor de producción sin modificar. Usar directorios nuevos, comprobar restauración entre ventanas y comparar por separado tiempos de motor, agente, validación y evaluación externa. La referencia de 14,8 min utilizó el protocolo anterior. No mezclar sus tiempos con la nueva serie para estimar la varianza. Mantener los límites de calidad y revisar especialmente el mínimo libre de VRAM.

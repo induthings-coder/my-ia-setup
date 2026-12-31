@@ -1,0 +1,28 @@
+{
+  "source_run": "20261231-063415",
+  "cpu_regrade": {
+    "fuzz_mixed_rc": 0,
+    "fuzz_pow2_rc": 0,
+    "fuzz_s": 150.6,
+    "hidden_failed": 0,
+    "hidden_passed": 49,
+    "hidden_rc": 0,
+    "hidden_s": 8.7,
+    "own_failed": 0,
+    "own_passed": 83,
+    "own_rc": 0,
+    "own_s": 7.4,
+    "prod_rc": 0,
+    "rss_rc": 0,
+    "suite_failed": 0,
+    "suite_passed": 163,
+    "suite_rc": 0,
+    "suite_s": 30.7,
+    "suite_skipped": 0,
+    "fuzz_pow2_cases": 15000,
+    "fuzz_mixed_cases": 6000,
+    "fuzz_mismatches": 0,
+    "core_cases": 152,
+    "data_cases": 11
+  }
+}
