@@ -2,7 +2,7 @@
 
 ## Estado vigente · 31 de diciembre de 2026
 
-**Plan cerrado.** Conservar Basalt 0.12.0 original. Ver el [acta de cierre](#cierre-del-plan-de-trabajo--31-de-diciembre-de-2026) al final, con lo hecho, lo descartado y las condiciones para reabrir. Las propuestas de las secciones históricas no son trabajo pendiente.
+**Plan reabierto.** El acta de cierre se escribió sin conocer el plan original de fases. Quedan long24 y la comparación con 17/3. Ver la [corrección](#corrección-del-cierre-y-plan-original--31-de-diciembre-de-2026) al final. Conservar Basalt 0.12.0 original mientras tanto.
 
 **Dictamen 4J. No se alcanza el objetivo conjunto.** Batchtask real superó 437/437 casos con 104,65 tokens/s en 18 min 31 s de intentos. En cvtask 4D las cuatro entregas pasaron 49/49 con 116,63 tokens/s ponderados y 6,5–8/10 tras revisión. Conservar Basalt 0.12.0 original. Producción restaurada y verificada. La autorización de una ventana queda consumida. Ver [agregados](scripts/basalt-lab/results/2026-12-31/batchtask-4j.json) y dictamen al final.
 
@@ -1107,3 +1107,19 @@ Subagente nuevo de Opus 5.6 sobre una copia del paquete anónimo review-ed73rm4_
 **Restos por limpiar, con autorización expresa.** Cuatro imágenes experimentales sin contenedor, `basalt:0.12.0-coder`, `-coder-trace`, `-coder-v2` y `-coder-v3`, con unos 9 GB propios. La etiqueta `basalt:0.12.0-test` apunta a la imagen de producción y solo sobra el nombre. No se ha borrado nada.
 
 **Continuidad.** El trabajo sigue en [mistral-relay.py](scripts/mistral-relay.py) con tareas reales. No es una fase de este plan.
+
+## Corrección del cierre y plan original · 31 de diciembre de 2026
+
+**El cierre anterior fue prematuro.** Claude Code lo redactó solo con lo registrado en el repositorio. El usuario aportó después el plan original de Codex, que no figuraba aquí. Las fases 4C, 4D y 4E registradas en este documento usan los mismos nombres para trabajos distintos.
+
+| Fase del plan original | Prioridad | Estado | Evidencia o trabajo que falta |
+|---|---|---|---|
+| 4A. Aislamiento y evaluador | Muy alta | Hecha | Fase 4A |
+| 4B. Repetir cvtask para medir consistencia | Muy alta | Hecha | 4B, 4C y 4D registradas. Siete entregas completas más tras la primera |
+| 4C. Optimizar las validaciones automáticas | Alta | Parcial | Medidas la ejecución concurrente, 32 % menos por comprobación, y la caché de imágenes. Ninguna aplicada. Falta validar memoria, interrupción y errores |
+| 4D. Proyectos largos con long24 | Alta | **Sin hacer** | Batchtask tiene cuatro etapas y no lo sustituye. Existe la referencia con 0.10.0, 64/65 en 3 h 13 min |
+| 4E. Automático frente a 17/3 | Alta | **Sin hacer** | Solo hay una serie corta del 30 de diciembre con un arranque por celda |
+| 5. C++, AVX2 y CUDA | Media | Parcial | Dos cambios AVX2 medidos en CPU, sin ventaja. CUDA sin explorar |
+| 6. Políticas de expertos y MTP | Baja | Ensayada | Perfiles A1 y B1 y regla v3, sin mejora demostrada |
+
+En el acta de cierre, dejan de ser válidos el cierre del plan y el aplazamiento de 17/3. Siguen vigentes las mediciones, los descartes y los restos por limpiar.
