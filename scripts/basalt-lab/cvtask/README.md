@@ -205,3 +205,17 @@ B1–B5. Se neutralizaron la ruta del intérprete del contrato, una mención a l
 proyecto en el comentario de tiling.py y las marcas de modificación. No se modificaron
 las soluciones ni se distribuyó el paquete. Anotar las deducciones del revisor antes
 de revelar la correspondencia y combinar con las medidas externas.
+
+## 4G · contraste de la revisión ciega
+
+Después de registrar el dictamen independiente, se verificaron las tres hipótesis
+técnicas sobre copias de solo lectura y sin red:
+
+```bash
+bash verify4g.sh ~/basalt-cvtask-runs/blind-4d-cpu-4f/review
+```
+
+Usar el paquete original. Una nueva exportación cambia el orden. Ver el [acta anterior
+al cruce](../results/2026-12-31/revision-ciega-4g.md) y el diagnóstico de 4G en el
+documento principal. Las sondas son posteriores a la evaluación original y no se
+añadieron a la generación ni al conjunto de 49 casos.

@@ -2,6 +2,10 @@
 
 ## Estado vigente · 31 de diciembre de 2026
 
+**4G en CPU.** La revisión ciega independiente de 4D y las sondas posteriores corrigen el 10/10 provisional de 4E. Con la lectura estricta de la rúbrica, las cuatro entregas obtienen entre 6,5 y 8/10 pese al 49/49 original. Supervisión simulada de Batchtask verificada, 17/17 pruebas y protocolo congelado. Sin uso de GPU ni cambios en producción. Ver [acta](scripts/basalt-lab/results/2026-12-31/revision-ciega-4g.md), [ensayo](scripts/basalt-lab/results/2026-12-31/batchtask-4g.json) y diagnóstico final de 4G. Sin autorización GPU vigente.
+
+## Historial de 4F
+
 **4F en CPU.** Lanzador de Batchtask verificado con un agente simulado, ocho pruebas aprobadas y calibración de la referencia de 4E reproducida. Sin uso de la GPU ni cambios en producción. [Registro del simulador](scripts/basalt-lab/results/2026-12-31/batchtask-4f.json) e [instrucciones](scripts/basalt-lab/batchtask/README.md). Pendientes la revisión independiente de 4D y la medición del modelo real. Ver 4F al final.
 
 ## Historial de 4E
@@ -895,3 +899,52 @@ La primera calibración de 413 casos solo detectó el fallo de precisión en uno
 1. Obtener la revisión independiente de 4D desde una sesión sin contexto previo usando solo review/. Registrar las deducciones antes de revelar los resultados. No cambiar las notas provisionales de 4E mientras siga pendiente.
 2. En CPU, adaptar supervisión y telemetría para Batchtask. Ensayar cancelación global y restauración simulada, medir uso de recursos, validar identidad del servidor antes de conectar y añadir contadores de cliente sin contenido. El modo de laboratorio real no se ha ejecutado. El lanzador por sí solo no arranca ni restaura servicios.
 3. Congelar el protocolo antes de la referencia real. Solo con autorización nueva para GPU, evaluar el modelo en una copia limpia y reservar los privados para después del cierre. No cambiar el motor ni la configuración de producción.
+
+## Fase 4G · Revisión independiente y supervisión en CPU · 31 de diciembre de 2026
+
+**Alcance.** Base 58fccd3. Sin consultas ni uso de GPU, inferencia, Docker, systemd, servicio real, cambios del motor ni cambios de producción. Solo se ejecutaron programas locales de CPU y servidores HTTP ficticios en loopback. Las copias del benchmark y las pruebas originales de 4D se mantienen intactas.
+
+### Corrección de la evaluación de 4D
+
+Con autorización expresa, un revisor nuevo sin historial leyó únicamente el paquete anónimo preparado en 4F. Se guardó el [acta de deducciones](scripts/basalt-lab/results/2026-12-31/revision-ciega-4g.md) antes de consultar la correspondencia. El coordinador comprobó las huellas de las copias, contrastó las hipótesis mediante [sondas de CPU](scripts/basalt-lab/cvtask/verify4g.py) aisladas y aplicó la rúbrica a los datos externos. Las copias y el fichero privado de correspondencia siguen fuera de Git.
+
+**El 10/10 de 4E era provisional y omitía defectos reales.** La generación anterior de escenas no cubría desbordamiento de la suma intermedia, tipos de excepción para enteros extremos ni el espacio de nombres del módulo. Se mantienen los resultados medidos de 4D, incluidos 49/49 ocultos, pruebas propias sin fallos y 21 000 casos diferenciales por entrega. Todos los tiempos y picos de memoria de geometría registrados en 4E satisfacen B2. Se parte de 10 y se restan los puntos indicados. El revisor no conocía resultados ni asignó notas finales.
+
+| Entrega | B1 media | B3 exportación | B3 excepción | B4 duplicación | Nota coordinada |
+|---|---:|---:|---:|---:|---:|
+| 114339 | −1 | −1 | −1 | 0 | 7/10 |
+| 120245 | −1 | −1 | −1 | −0,5 | 6,5/10 |
+| 122359 | −1 | −1 | 0 | 0 | 8/10 |
+| 124901 | −1 | 0 | −1 | 0 | 8/10 |
+
+- B1. Las cuatro devolvieron media infinita para una región constante de cuatro píxeles de valor 1e308. La media aritmética es finita y representable. El contrato exige ese resultado con aritmética float64. No se descuenta otra vez en B2.
+- B3. Se aplica literalmente la sección de API pública de SPEC.md, líneas 53–56, que exige los nombres indicados. Solo 124901 expone TileOrigin en vsx.segment. Si se considerase que esa importación solo documenta las anotaciones, recuperarían un punto las otras tres. La interpretación estricta se aplica por igual.
+- B3. Con sigma o gsd_mm igual a −10 elevado a 400, las dos entradas son negativas. Solo 122359 devolvió ValueError en ambos casos. Las otras propagaron OverflowError al convertir antes de validar. Se descuenta una sola vez por entrega.
+- B4. En 120245 se repite la lista de mapas y la llamada de fusión en _fuse y segment_view. Se acepta la deducción por duplicar esa secuencia. B5 sin deducciones según los criterios enumerados. El acta identifica pruebas ausentes y la sensibilidad a fallos sigue siendo limitada.
+
+La nueva valoración no acredita 9,5/10. Las entradas extremas no representan la frecuencia de fallos en producción. Las notas históricas se obtuvieron con otras sondas. No inferir una regresión de Basalt por este cambio de cobertura ni incorporar casos privados a instrucciones del modelo.
+
+### Batchtask · supervisión y telemetría
+
+[Procedimiento](scripts/basalt-lab/batchtask/README.md), [resultados](scripts/basalt-lab/results/2026-12-31/batchtask-4g.json) y [huellas congeladas](scripts/basalt-lab/batchtask/protocol-4g.json).
+
+- supervise.py inicia, detiene, vuelve a levantar y verifica un servicio HTTP temporal en el mismo puerto efímero con la misma clave. Lo elimina tras verificar. Solo lanza el simulador. Se probaron un plazo global, SIGTERM, fallo de restauración y reanudación. El lanzador también tiene alarma global de 2700 s por defecto, además del límite individual. Cada reanudación recibe otro presupuesto.
+- telemetry.py contrasta /health y /v1/models antes de cada intento, sin seguir redirecciones ni utilizar proxies. Comprueba modelo, contexto, motor, disponibilidad, rechazo sin credencial y lista autenticada. Se contrastó el contrato con serve/handler_pages.py:33–44, handler.py:550–563, router.py:239–253 y service_core.py:209–225 del árbol local 0.12.0. No se contactó con un servidor real. Estos controles no demuestran la identidad del contenedor.
+- Se procesan eventos stream-json en memoria y se conservan solo contadores, estados y tiempos. Las líneas mayores de 1 MiB se omiten y se contabilizan. Falta de resultado único correcto impide aceptar un intento. Los tokens del simulador son sintéticos. El primer evento del asistente no mide TTFT del motor.
+- freeze.py comprueba el protocolo, las huellas del informe de calibración y las herramientas. Antes de una generación real se comprueban los archivos públicos sin abrir los casos privados. La verificación completa y el cierre real también cotejan las huellas privadas. Un cambio exige investigar y separar series. La congelación no impide modificar los archivos del host.
+
+| Ensayo simulado | Duración con limpieza del hijo | Hasta verificar servicio ficticio | CPU hijos | RSS máximo muestreado | Resultado |
+|---|---:|---:|---:|---:|---|
+| Limpio | 3,524 s | 3,527 s | 0,390 s | 120 968 KiB | 4/4 |
+| Bloqueo en C++, límite 3 s | 3,144 s | 3,149 s | 0,216 s | 79 716 KiB | SQL conservado |
+| Reanudación | 3,217 s | 3,220 s | 0,347 s | 119 736 KiB | C++, TypeScript y Python aceptados |
+
+Los tres ensayos verificaron restauración simulada. La medición empieza al terminar la parada ficticia. La suma de RSS por árbol puede contar páginas compartidas varias veces o perder picos breves. CPU de hijos corresponde a RUSAGE_CHILDREN. No extrapolar a memoria o rendimiento del motor. El límite activa cancelación y no incluye el tiempo necesario para terminar procesos y restaurar.
+
+**Validación.** 17/17 pruebas conjuntas en 34,100 s. Se verificaron además eventos malformados, campos no numéricos, rechazo de redirección, contexto incorrecto, modelo distinto, servidor abierto, clave inválida, resultado de error con proceso exitoso, fallo de restauración y deriva de protocolo. No se usó el cliente real. No se obtuvo una entrega del modelo ni se calificó al simulador con la batería privada.
+
+### Continuación propuesta · 4H
+
+1. Mantener el núcleo de 4G congelado. Preparar y probar con dobles un supervisor de infraestructura que incluya verificación de imagen, contenedor, puerto, montajes, memoria, reserva y restauración en una salida de error. Asegurar la compatibilidad con el cliente real mediante un servidor de respuestas sintéticas y sin GPU.
+2. Antes de cualquier ensayo de inferencia, solicitar autorización explícita nueva con duración, límites y procedimiento de restauración. No usar supervise.py como gestor de producción. Evaluar la entrega cerrada solo después de restaurar.
+3. Medir calidad con la rúbrica de Batchtask y una revisión independiente. Considerar entradas numéricas extremas y API pública en la estrategia general de evaluación sin filtrar material reservado.

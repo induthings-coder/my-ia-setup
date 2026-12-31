@@ -111,7 +111,8 @@ class Relay(unittest.TestCase):
             with self.assertRaises(ValueError), endpoint(path):
                 self.fail('unexpected lab access')
 
-    def test_finalization_fixture(self):
+    @patch('freeze.verify_lock')
+    def test_finalization_fixture(self, verify_lock):
         # Synthetic state with both the private case loader and the grade function mocked.
         self.root.mkdir(mode=0o700)
         (self.root/'lock').touch()
@@ -134,3 +135,4 @@ class Relay(unittest.TestCase):
                 finish(self.root)
             loader.assert_called_once_with(False)
             judge.assert_called_once()
+            verify_lock.assert_called()

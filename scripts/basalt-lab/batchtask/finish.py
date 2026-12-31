@@ -20,6 +20,8 @@ def finish(root):
             raise ValueError('only completed non-simulated runs qualify')
         if state['protocol'] != fingerprint():
             raise ValueError('protocol mismatch')
+        from freeze import verify_lock
+        verify_lock()
         candidate = checked_snapshot(root,state)
         out = root/'evaluation.json'
         if out.exists():

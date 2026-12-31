@@ -116,3 +116,61 @@ el directorio de ejecuciones ni este repositorio en el agente.
 Aplicar [la rúbrica fijada en 4F](RUBRIC.md) antes de comparar variantes. Revisar a mano
 que tests/run.py sea sustantivo, que se usen los tres auxiliares y que no haya respuestas
 precalculadas. Un código de salida cero en pruebas propias no demuestra estas condiciones.
+
+## 4G · supervisión y congelación
+
+Desde este directorio, con Bubblewrap y espacios de usuario disponibles, en el equipo de referencia:
+
+```bash
+python3 -B freeze.py
+nice -n 16 python3 -B -m unittest -v test_package test_launch test_supervise
+scratch=$(mktemp -d)
+nice -n 16 python3 -B rehearse.py "$scratch/report.json"
+```
+
+[Informe de CPU](../results/2026-12-31/batchtask-4g.json). rehearse.py solo usa simulación.
+Para practicar la recuperación manualmente, con una carpeta nueva:
+
+```bash
+scratch=$(mktemp -d)
+python3 -B supervise.py "$scratch/window" --seconds 3 --stall sweep
+# Se espera 124 al vencer el plazo. Examinar windows.ndjson antes de reanudar.
+python3 -B supervise.py "$scratch/window" --resume
+```
+
+supervise.py arranca, detiene, vuelve a arrancar y verifica un servicio HTTP desechable.
+Tras verificarlo al final lo elimina. Los puertos de host son efímeros y las claves
+aleatorias. El supervisor solo invoca launch.py --simulate. No controla el servicio
+real, Docker ni hardware. El plazo por invocación usa reloj monotónico y una alarma
+en el hijo. Ante cancelación se pide terminación y se espera hasta 4 s antes de
+forzar la salida del grupo del lanzador. La limpieza y verificación se contabilizan
+por separado. Una nueva invocación con --resume recibe un presupuesto nuevo.
+La ruta directa de launch.py admite --global-seconds, predeterminado 2700, además
+del límite individual de 900 s. Estas reglas sustituyen lo indicado en 4F sobre el
+plazo global. Ni el gestor de señales ni la limpieza garantizan recuperación ante
+SIGKILL del propio supervisor o caída del sistema.
+
+El supervisor muestrea el árbol en /proc cada 50 ms aproximadamente. La suma de RSS
+puede contar páginas compartidas varias veces y pasar por alto picos o procesos breves.
+child_cpu_s es el incremento de RUSAGE_CHILDREN comunicado al supervisor, no una
+medición exhaustiva de los espacios de nombres. El agente emite stream-json. El lector
+descarta el contenido, limita las líneas a 1 MiB y registra contadores numéricos,
+éxito y eventos omitidos o malformados. Los tokens del simulador son sintéticos.
+first_assistant_s mide el primer evento de asistente desde el inicio del cliente,
+no el primer token del motor. El tiempo del agente incluye el preflight y el relé.
+El informe anterior de 4F no contiene estas columnas.
+
+Antes de cada intento, se exige loopback, /health listo con el modelo y contexto
+previstos, rechazo sin clave y un único modelo cargado en /v1/models con clave.
+Se usan conexiones directas sin proxy ni seguimiento de redirecciones. Son controles
+de coherencia de la API. Para una ventana real verificar además imagen, contenedor,
+montajes, reserva y propiedad del puerto en el supervisor de infraestructura.
+
+[protocol-4g.json](protocol-4g.json) fija las huellas del protocolo, la calibración
+4E y ejecutables locales. freeze.py --create solo crea un archivo nuevo. No regenerar
+para eludir una discrepancia. Comparar cambios y separar la siguiente serie. La ruta
+real de launch.py exige la coincidencia pública antes de conectar, sin leer los
+ficheros privados. La verificación completa local y finish.py comprueban además las
+huellas de la referencia y el juez privado. Un cambio de herramientas o del cliente
+puede invalidar la serie. Mantener el entorno de la serie hasta cerrar la evaluación.
+No se han medido inferencias ni se autoriza usar el modo de laboratorio real.

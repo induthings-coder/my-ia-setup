@@ -17,7 +17,13 @@ assert {name for _, name in socket.if_nameindex()} <= {'lo'}
 assert not any(Path('/opt/bin').glob('grade*'))
 assert not any(Path('/g').glob('*.ndjson'))
 with urllib.request.urlopen(os.environ['ANTHROPIC_BASE_URL']+'/health',timeout=3) as reply:
-    assert reply.read() == b'fixture'
+    assert json.load(reply)['service'] == 'basalt'
+print(json.dumps(dict(type='assistant',message=dict(
+    content=[dict(type='tool_use',input='synthetic confidential payload')],
+    usage=dict(input_tokens=20,cache_read_input_tokens=40)))),flush=True)
+if fault == 'bad_result':
+    print(json.dumps(dict(type='result',subtype='success',is_error=True)))
+    sys.exit(0)
 if fault == 'exit':
     sys.exit(12)
 if fault == 'timeout':
@@ -55,3 +61,7 @@ else:
     Path('tests/README.md').write_text('Simulación. Ejecutar python3 tests/run.py.')
     Path('tests/run.py').write_text('raise SystemExit(1)' if fault == 'tests' else
                                     'import json,subprocess\nassert json.loads(subprocess.check_output(["python3","report.py"],input=open("example.json","rb").read())) == json.load(open("expected.json"))')
+
+print(json.dumps(dict(type='result',subtype='success',is_error=False,num_turns=2,
+                      usage=dict(input_tokens=20,output_tokens=10,cache_read_input_tokens=40,
+                                 cache_creation_input_tokens=0))))

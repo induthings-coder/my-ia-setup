@@ -20,6 +20,7 @@ import time
 
 from grade import HERE, PUBLIC, NODE, FILES, isolated, evaluate, cases
 from package import START, prepare
+from telemetry import CONTEXT, MODEL, IdentityError, execute, verify
 
 RELAY = HERE.parent/'cvtask/fwd.py'
 STEPS = dict(sql='winners.sql', sweep='sweep.cpp', summary='summary.ts', report='report.py')
@@ -39,9 +40,22 @@ class Rejection(Exception):
 
 class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
-        self.send_response(200 if self.path == '/health' else 404)
+        status = 200
+        body = {}
+        if self.path == '/health':
+            body = dict(service='basalt',status='ok',loaded=True,model=MODEL,
+                        api_key=True,max_context=CONTEXT)
+        elif self.path == '/v1/models':
+            if self.headers.get('Authorization') != 'Bearer '+self.server.key:
+                status = 401
+            else:
+                body = dict(data=[dict(id=MODEL,owned_by='basalt',status=dict(value='loaded'),
+                                       meta=dict(n_ctx=CONTEXT))])
+        else:
+            status = 404
+        self.send_response(status)
         self.end_headers()
-        self.wfile.write(b'fixture')
+        self.wfile.write(json.dumps(body).encode())
 
     def log_message(self, *_):
         pass
@@ -60,10 +74,11 @@ def endpoint(keyfile):
         yield 18080, key
         return
     with ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
+        server.key = secrets.token_hex(32)
         thread = threading.Thread(target=server.serve_forever,daemon=True)
         thread.start()
         try:
-            yield server.server_port, secrets.token_hex(32)
+            yield server.server_port, server.key
         finally:
             server.shutdown()
             thread.join()
@@ -144,7 +159,8 @@ def public_checks(work, step):
                 raise Rejection('tests') from None
 
 
-def agent(work, step, key, port, simulated, fault, timeout):
+def agent(work, step, key, port, simulated, fault, timeout, counters):
+    verify(port,key)
     with tempfile.TemporaryDirectory() as tmp:
         sock = Path(tmp)/'api.sock'
         relay = subprocess.Popen(['python3','-I',str(RELAY),'unix-to-tcp',str(sock),str(port)],
@@ -185,15 +201,16 @@ def agent(work, step, key, port, simulated, fault, timeout):
                 cmd.extend(['python3','-I','/opt/bin/agent',step,fault])
             else:
                 cmd.extend(['agent','-p',PROMPT.format(name=STEPS[step]),'--permission-mode','acceptEdits',
-                            '--max-turns','120','--strict-mcp-config','--allowedTools','Read','Edit(./**)',
+                            '--output-format','stream-json','--verbose','--max-turns','120','--strict-mcp-config','--allowedTools','Read','Edit(./**)',
                             'Write(./**)','Bash','--disallowedTools','Agent','WebFetch','WebSearch'])
             try:
-                p = subprocess.run(cmd,input=(key+'\n').encode(),timeout=timeout,
-                                   stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                rc = execute(cmd,key,timeout,counters)
             except subprocess.TimeoutExpired:
                 raise Rejection('timeout') from None
-            if p.returncode:
+            if rc:
                 raise Rejection('agent')
+            if counters['results'] != 1 or not counters['success']:
+                raise Rejection('client_result')
         finally:
             relay.terminate()
             relay.wait(timeout=5)
@@ -202,7 +219,8 @@ def agent(work, step, key, port, simulated, fault, timeout):
 def fingerprint():
     digest = hashlib.sha256()
     for path in [Path(__file__), HERE/'grade.py', HERE/'package.py', HERE/'simulator.py',
-                 HERE/'sql_driver.py', HERE/'RUBRIC.md', RELAY, *(PUBLIC/name for name in START)]:
+                 HERE/'sql_driver.py', HERE/'RUBRIC.md', HERE/'telemetry.py', HERE/'supervise.py',
+                 HERE/'finish.py', HERE/'freeze.py', RELAY, *(PUBLIC/name for name in START)]:
         digest.update(hashlib.sha256(path.read_bytes()).digest())
     return digest.hexdigest()
 
@@ -238,6 +256,9 @@ def launch(root, resume=False, keyfile=None, faults=None, timeout=900, tries=2):
     simulated = keyfile is None
     if keyfile and (faults or not (Path.home()/'.local/bin/claude').is_file()):
         raise ValueError('invalid lab agent configuration')
+    if not simulated and not resume:
+        from freeze import verify_lock
+        verify_lock(check_private=False)
     if not resume:
         root.mkdir(mode=0o700)
     if root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
@@ -253,6 +274,9 @@ def launch(root, resume=False, keyfile=None, faults=None, timeout=900, tries=2):
         if state['closed'] or state['simulated'] != simulated or state['protocol'] != fingerprint():
             raise ValueError('closed run or changed protocol')
         checked_snapshot(root,state)
+        if not simulated and resume:
+            from freeze import verify_lock
+            verify_lock(check_private=False)
         with endpoint(keyfile) as (port,key):
             for step,name in list(STEPS.items())[len(state['accepted']):]:
                 for attempt in range(tries):
@@ -260,17 +284,26 @@ def launch(root, resume=False, keyfile=None, faults=None, timeout=900, tries=2):
                     start = time.monotonic()
                     result = 'interrupted'
                     elapsed = None
+                    counters = {}
+                    checks = None
                     try:
                         with tempfile.TemporaryDirectory(dir=root) as scratch:
                             work = Path(scratch)/'work'
                             shutil.copytree(root/state['snapshot'],work)
-                            agent(work,step,key,port,simulated,fault,timeout)
-                            elapsed = round(time.monotonic()-start,3)
+                            agent_start = time.monotonic()
+                            try:
+                                agent(work,step,key,port,simulated,fault,timeout,counters)
+                            finally:
+                                elapsed = round(time.monotonic()-agent_start,3)
                             hashes = manifest(work,key)
                             if step != 'report' and any(hashes[f] != state['hashes'][f]
                                                        for f in FILES if f != name):
                                 raise Rejection('ownership')
-                            public_checks(work,step)
+                            checking = time.monotonic()
+                            try:
+                                public_checks(work,step)
+                            finally:
+                                checks = round(time.monotonic()-checking,3)
                             if manifest(work,key) != hashes:
                                 raise Rejection('changed')
                             dest = step+'-'+secrets.token_hex(5)
@@ -279,10 +312,13 @@ def launch(root, resume=False, keyfile=None, faults=None, timeout=900, tries=2):
                             state['accepted'].append(step)
                             write_state(root,state)
                             result = 'accepted'
+                    except IdentityError:
+                        result = 'identity'
+                        return False
                     except Rejection as error:
                         result = str(error)
                     finally:
-                        record(root,step=step,result=result,agent_s=elapsed,
+                        record(root,step=step,result=result,agent_s=elapsed,checks_s=checks,client=counters,
                                wall_s=round(time.monotonic()-start,3))
                     if result == 'accepted':
                         break
@@ -298,10 +334,20 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--simulate',action='store_true')
     mode.add_argument('--authorised-lab-key',type=Path)
+    parser.add_argument('--stall',choices=STEPS,help='simulate a stalled stage')
+    parser.add_argument('--global-seconds',type=int,default=2700)
     args = parser.parse_args()
+    if args.global_seconds < 1 or (args.stall and not args.simulate):
+        parser.error('invalid deadline or simulation option')
     os.umask(0o077)
     signal.signal(signal.SIGTERM,lambda *_: sys.exit(143))
-    ok = launch(args.run,args.resume,args.authorised_lab_key)
+    signal.signal(signal.SIGALRM,lambda *_: sys.exit(124))
+    signal.alarm(args.global_seconds)
+    try:
+        faults = {(args.stall,0):'timeout'} if args.stall else None
+        ok = launch(args.run,args.resume,args.authorised_lab_key,faults)
+    finally:
+        signal.alarm(0)
     print('closed' if ok else 'incomplete')
     return 0 if ok else 1
 
