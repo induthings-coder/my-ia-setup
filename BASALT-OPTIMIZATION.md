@@ -568,8 +568,17 @@ Autorizada por el usuario en el chat ("si, lanza la ventana GPU"). Comprobación
 - **Dónde va el tiempo:** la generación (506 s) es el 73 % del tiempo de modelo y el prefill (163 s) el 23 %, con 93 % del prompt reutilizado. La palanca principal sigue siendo la generación; la reutilización de prefijos ya funciona. Los tokens de razonamiento no aparecen en el registro del motor y no se pueden separar de la salida.
 - Las puertas (~30 s por fase, sobre todo `./t`) son ya el 20 % del relevo.
 
-### Pendiente
+### Revisión ciega · 31 de diciembre de 2026
 
-- **Revisión ciega** de corrección y mantenibilidad con `bench-private/cvtask/RUBRIC.md` sobre `vsx/segment.py` y `tests/test_segment.py`, sin indicar versión ni ejecución. Hasta entonces no hay nota comparable con 9 y 9,5.
+Autorizada por el usuario. Subagente nuevo de Claude Code (Opus 5.5, el mismo tipo de evaluador que el histórico) sobre una carpeta anónima con SPEC.md, RUBRIC.md, `vsx/` y `tests/test_segment.py`, sin indicar versión ni ejecución y con prohibición de leer ejecuciones, revisiones previas, la referencia o este repositorio.
+
+- **Veredicto: ocultos 49/49, tests propios 83/83, nota 10/10** (B1 0, B2 0, B3 0, B4 0, B5 0). Histórico con 0.10.0: 9 y 9,5.
+- B1: oráculo propio escrito desde la especificación; todas las pruebas adversariales de la rúbrica (G=5/T=35, `tile_idx` grandes y no contiguos, `int64`, lienzo 1×1, teselas sin solape, 1e300/1e-300) más 20 casos aleatorios coinciden exactamente; el resultado no depende del orden de las teselas.
+- B2: lienzo de producción (30 teselas) en 1,3–3,0 s con 388–752 MB de pico, muy por debajo de 30 s y 2 GB.
+- B3: 26 validaciones adicionales lanzan `ValueError`; tipos de salida y entradas sin modificar correctos.
+- Observaciones sin penalización: cada mapa de tesela se calcula dos veces (fusión y procedencia); docstrings escuetos; un `tile_idx` negativo se rechaza aunque la especificación no lo pide.
+- **Diferencia con el evaluador histórico:** el revisor no tuvo la suite completa del repositorio ni `git status` (el alcance lo comprobó `grade.sh`: solo cambiaron los tres archivos permitidos). Mismo tipo de modelo y misma rúbrica, pero otra sesión: comparabilidad razonable, no exacta.
+
+### Pendiente
 - Repetir la ejecución para tener varianza antes de sacar conclusiones de tiempo.
 - Ajustar el evaluador para la suite del repositorio (montar `/data/vis-sandbox` en solo lectura).
