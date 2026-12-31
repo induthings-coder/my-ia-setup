@@ -88,7 +88,7 @@ cd "$W" || die "no workspace" 4
 # ---------------------------------------------------------------- relay and sandbox
 FWD=
 stop_relay() { [ -n "$FWD" ] && kill "$FWD" 2>/dev/null; FWD=; rm -f "$S/api.sock"; }
-start_relay() { stop_relay; python3 -I "$HERE/fwd.py" unix-to-tcp "$S/api.sock" "$LAB_PORT" & FWD=$!
+start_relay() { stop_relay; python3 -I "$HERE/fwd.py" unix-to-tcp "$S/api.sock" "$LAB_PORT" "$L/transport.ndjson" & FWD=$!
                 for _ in $(seq 50); do [ -S "$S/api.sock" ] && return 0; sleep 0.1; done; die "relay did not start" 6; }
 on_exit() { local rc=$?; trap - EXIT INT TERM; stop_relay; [ $rc != 0 ] && [ -d "$L" ] && echo "=== EXIT rc=$rc $(date '+%F %T')" >> "$L/run.log"; exit $rc; }
 trap on_exit EXIT

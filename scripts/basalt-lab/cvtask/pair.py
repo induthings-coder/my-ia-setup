@@ -1,4 +1,4 @@
-"""Export only aggregate measurements for two independent phase 4B runs."""
+"""Export only aggregate measurements for two independent cvtask runs."""
 import argparse
 import csv
 from datetime import datetime
@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 import re
 from statistics import median
+
+from transport import low_memory, milestones, summarize
 
 PHASES = [f's{i}' for i in range(1, 7)]
 RESTORE = ('prod_answers', 'prod_same_container', 'prod_same_image', 'prod_same_config',
@@ -176,6 +178,12 @@ def pair(first, second):
             raise ValueError('Input mismatch: '+file)
         hashes[file] = hashlib.sha256(a).hexdigest()
     runs = [read_run(first), read_run(second)]
+    logs = [root/'logs/transport.ndjson' for root in (first, second)]
+    if any(path.exists() for path in logs):
+        for run, root, path in zip(runs, (first, second), logs):
+            run['transport'] = summarize(path)
+            run["first_definition_step"] = milestones(root)
+            run['estimated_low_vram_samples'] = low_memory(root.with_name(root.name + '.window'))
     spread = {}
     if not all(run['complete'] for run in runs):
         return dict(input_hashes=hashes, runs=runs, spread=None)

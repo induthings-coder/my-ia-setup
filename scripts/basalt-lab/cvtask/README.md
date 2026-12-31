@@ -114,3 +114,41 @@ Both 4B windows used commit `353d713`. After the two windows we fixed a timeout 
 connection setup in `fwd.py`. The 10 s limit now applies only to connecting. Reproduce the regression
 check with `python3 -B -m unittest -v test_fwd test_pair`. The local fake server pauses for 11 s before
 each of two bytes. No production service or GPU is involved. Keep subsequent measurements separate.
+
+## Phase 4C · transport
+
+The coordinator passes a private append-only destination to the host side of fwd.py.
+The relay records the first observed termination per connection, the direction being read,
+the operation, errno, time from local TCP connection to first upstream read and maximum
+interval between successful upstream reads (milliseconds). A send error concerns the
+opposite endpoint. EOF indicates closure, not proof of success. This includes probes.
+A process killed with open sockets may leave those connections unrecorded. No payloads
+or HTTP headers are logged. The read intervals include scheduling and downstream writes.
+
+Run the same pair.py command with two 4C folders. It reads logs/transport.ndjson and
+reports the first saved step defining each public API. The latter is a text check, not
+evidence of completeness. The VRAM attribution uses the Docker end timestamp minus
+generated tokens divided by printed rate, then subtracts printed prefill time.
+Samples outside or overlapping intervals remain unassigned. No causal inference or
+measurement of desktop responsiveness is possible from these samples.
+
+CPU checks from this folder on the host with Bubblewrap and local sockets available:
+
+```bash
+python3 -B -m unittest -v test_fwd test_pair test_transport \
+  test_cvtask.Harness.test_global_timeout test_cvtask.Harness.test_timeout_leaves_phase_open
+```
+
+For the recorded 4C runs, after grading, run the following from this folder:
+
+```bash
+runs=~/basalt-cvtask-runs
+python3 -B pair.py "$runs/20261231-094520" "$runs/20261231-101359" /tmp/cvtask-4c.json
+for id in 20261231-083911 20261231-094520 20261231-101359; do
+  bash review_probe.sh "$runs/$id"
+done
+```
+
+The optional CPU probe uses Bubblewrap and a disposable copy. It reports a signed tile ID separately
+from the basic API probes. Its output supplements code review. It does not award a score and is
+never passed to the generator. Automatic scoring and the original benchmark remain unchanged.

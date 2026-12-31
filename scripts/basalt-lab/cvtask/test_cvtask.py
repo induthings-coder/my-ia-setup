@@ -188,6 +188,18 @@ class Harness(unittest.TestCase):
         self.assertIn("RESUME after s1", (run / "logs/run.log").read_text())
 
     # ------------------------------------------------------------------ per-agent timeout and open work
+    def test_global_timeout(self):
+        run = self.root / "r-global"
+        c = self.fake("global", {"1": "hang"})
+        result = subprocess.run(["timeout", "--signal=TERM", "15", "bash", str(RUN), str(run)],
+                                env=self.env(c, STEPS=1), capture_output=True, timeout=40)
+        self.assertEqual(result.returncode, 124)
+        self.assertTrue((run / "logs/interrupted").exists())
+        self.assertTrue((run / "logs/s1.1.jsonl").exists())
+        self.assertFalse((run / "logs/finished").exists())
+        self.assertFalse((run / "sock/api.sock").exists())
+        self.assertEqual(subprocess.run(["pgrep", "-f", str(c)], capture_output=True).returncode, 1)
+
     def test_timeout_leaves_phase_open(self):
         run = self.root / "r-timeout"
         c = self.fake("timeout", {"1": "hang"})

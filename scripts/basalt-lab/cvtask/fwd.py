@@ -5,22 +5,48 @@ fwd.py tcp-to-unix <tcp port> <socket path>   sandbox side: listen on 127.0.0.1:
 
 The sandbox has no network of its own, so this relay is its only way out, and it only reaches the lab server.
 """
+import json
+import time
 import os
 import socket
 import sys
 import threading
 
 
-def pipe(a, b):
+def pipe(a, b, side, state, lock, log):
+    operation = 'recv'
+    error = 0
     try:
         while True:
+            operation = 'recv'
             data = a.recv(65536)
             if not data:
+                operation = 'eof'
                 break
+            if log and side == 'lab':
+                now = time.monotonic()
+                gap = round((now - state['last']) * 1000)
+                if state['first_ms'] is None:
+                    state['first_ms'] = gap
+                else:
+                    state['gap_ms'] = max(state['gap_ms'], gap)
+                state['last'] = now
+            operation = 'send'
             b.sendall(data)
-    except OSError:
-        pass
+    except OSError as exc:
+        error = exc.errno or -1
     finally:
+        # Count only the first close. shutdown wakes the opposite reader.
+        with lock:
+            if not state['closed']:
+                state['closed'] = True
+                if log:
+                    record = dict(ts=time.time(), reader=side, operation=operation, errno=error,
+                                  first_ms=state['first_ms'], gap_ms=state['gap_ms'])
+                    try:
+                        print(json.dumps(record), file=log, flush=True)
+                    except OSError:
+                        pass
         for s in (a, b):
             try:
                 s.shutdown(socket.SHUT_RDWR)
@@ -28,16 +54,21 @@ def pipe(a, b):
                 pass
 
 
-def serve(listener, connect):
+def serve(listener, connect, log=None):
     while True:
         client, _ = listener.accept()
         try:
             upstream = connect()
-        except OSError:
+        except OSError as exc:
             client.close()
+            if log:
+                print(json.dumps(dict(ts=time.time(), reader='lab', operation='connect',
+                                      errno=exc.errno or -1, first_ms=None, gap_ms=0)), file=log, flush=True)
             continue
-        for x, y in ((client, upstream), (upstream, client)):
-            threading.Thread(target=pipe, args=(x, y), daemon=True).start()
+        state = dict(last=time.monotonic(), first_ms=None, gap_ms=0, closed=False)
+        lock = threading.Lock()
+        for x, y, side in ((client, upstream, 'client'), (upstream, client, 'lab')):
+            threading.Thread(target=pipe, args=(x, y, side, state, lock, log), daemon=True).start()
 
 
 def main():
@@ -59,7 +90,7 @@ def main():
             upstream.settimeout(None)
             return upstream
 
-        serve(listener, connect_lab)
+        serve(listener, connect_lab, open(sys.argv[4], 'a') if len(sys.argv) > 4 else None)
     elif mode == "tcp-to-unix":
         port, path = int(sys.argv[2]), sys.argv[3]
         listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

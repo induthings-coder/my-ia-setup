@@ -2,6 +2,10 @@
 
 ## Estado vigente · 31 de diciembre de 2026
 
+**4C cerrada.** Dos entregas en 24,1 y 16,3 min con 49/49 ocultos en cada una. Cero cancelaciones en 157 peticiones. Queda una ambigüedad sobre identificadores negativos. Ver [informe de 4C](scripts/basalt-lab/results/2026-12-31/cvtask-4c.json) y el diagnóstico al final de este documento. Producción restaurada. Sin autorización GPU vigente.
+
+## Historial de 4B
+
 **4B cerrada.** Dos ventanas consumidas y producción restaurada. Una entrega completa en 25,2 min, 49/49 ocultos y 178/178 de la suite. La otra se interrumpió por tiempo. Corrección del relé validada en CPU después de medir. Ver [resultados y siguiente fase](#fase-4b--dos-ventanas-de-cvtask--31-de-diciembre-de-2026). Ninguna autorización GPU pendiente.
 
 ## Estado al cierre del 30 de diciembre de 2026
@@ -681,3 +685,62 @@ En el código de Basalt, serve/service_core.py, done_line (126–151), agrupa ca
 1. Estabilidad del transporte. Beneficio potencial alto, dificultad baja, defecto reproducido, impacto GPU pendiente. Instrumentar en CPU los cierres por extremo, errores y pausas máximas sin contenido. Probar desconexión y expiración del plazo global. Después, con autorización nueva, repetir desde cero con el relé corregido. Comparar entregas completas, reintentos y coste de fase 2.
 2. Revisar a ciegas la entrega completa de 08:39 con la misma rúbrica y sin métricas de rendimiento. Mantener 49/49, suite completa y diferenciales. Evaluar además la fluidez del escritorio y correlacionar picos de VRAM con las solicitudes antes de estudiar capacidad. Riesgo alto si se reduce margen.
 3. Controles CPU. Beneficio acotado y medido, riesgo de ocultar regresiones. Perfilar MVTec y recolecciones sin omitir pruebas. Aplazar cambios de perfiles, hilos y especulación hasta disponer de una referencia estable.
+
+## Fase 4C · Transporte y repetibilidad · 31 de diciembre de 2026
+
+**Protocolo.** Dos ventanas autorizadas explícitamente. Base 19dcd0e, con la corrección del relé, más la instrumentación de este cambio. Mismo plan V2 de cvtask, agentes locales, copia nueva por ventana, 45 min de relevo por supervisor, motor de producción sin modificaciones, pesos de solo lectura y políticas automáticas. Se mantuvieron los 262 144 tokens de contexto y los 2048 MiB de reserva. Preflight en seco antes de cada parada, evaluación externa en CPU tras restaurar y segunda ventana solo tras terminar la primera evaluación. Las mediciones de 4B se mantienen separadas.
+
+**Hipótesis de transporte.** En Basalt 0.12.0, serve/service_core.py:38–39 fija QUEUE_BEAT_S y KEEPALIVE_S en 10 s. En serve/service.py:494 y serve/service_raw.py:161 el motor puede emitir un aviso al alcanzar ese intervalo sin salida. El antiguo límite de lectura del relé era también de 10 s. La latencia de planificación puede bastar para que venza antes del aviso. No se registraron los bytes ni se clasificaron las señales. Una pausa de esta duración es compatible con el mecanismo.
+
+Se instrumentó el extremo de host en fwd.py y run_cvtask.sh. Cada conexión cerrada informa del primer cierre observado, operación, errno, demora hasta la primera lectura TCP y pausa máxima entre lecturas con datos. Un EOF no prueba por sí solo el éxito y una conexión de sondeo puede terminar sin respuesta. El reloj incluye las escrituras hacia el cliente. El recuento excluye conexiones aún abiertas al terminar el proceso. Se cruzó con done_line del servidor y los eventos del cliente. El nuevo transport.py se integra en pair.py. El informe de 4B se regeneró idéntico byte a byte.
+
+**Revisión local de la entrega 4B de 08:39.** Se barajaron tres copias de implementación y pruebas sin rutas originales ni métricas adjuntas. Se fijó la valoración preliminar antes de abrir la correspondencia y se contrastó después con los resultados externos. Codex ya conocía el historial, por lo que el cegamiento es parcial. No es otra revisión independiente de Opus. A la entrega de 08:39 le asigno **10/10 local** con la rúbrica privada. A, 49/49 y 98/98 propios. B1, sin discrepancias adicionales en teselas sin solapamiento, orden invertido, índices dispersos y con signo, mapas int64, celda impar, lienzo de un píxel y magnitudes extremas. B2, float64 y suavizado previo a la fusión, máximo observado de 2,07 s por prueba de geometría y 903 MiB en los controles. B3, firmas, validación y tipos acordes. B4, preparación y fusión compartidas, limitación de resolución documentada, procedencia por tesela y orden explícito. B5, valores calculados de forma independiente, validación y uniones con geometría real. No se trasladó la nota a 4C.
+
+### Resultados de 4C
+
+[Informe agregado](scripts/basalt-lab/results/2026-12-31/cvtask-4c.json) y [procedimiento](scripts/basalt-lab/cvtask/README.md). Originales privados bajo ~/basalt-cvtask-runs/ en el directorio de cada identificador y su hermano con sufijo .window. Manifiestos iniciales idénticos entre ambas ventanas.
+
+| Medición | 20261231-094520 | 20261231-101359 |
+|---|---:|---:|
+| Parada hasta verificación (CET) | 09:45:20–10:11:01 | 10:13:59–10:31:53 |
+| Indisponibilidad hasta verificación | 1541 s | 1074 s |
+| Carga / restauración | 45,6 / 47,2 s | 44,6 / 47,0 s |
+| Relevo con preparación | 1446,4 s | 980,4 s |
+| Primer cronómetro hasta cierre de fase 6 | 1442,7 s | 976,8 s |
+| Fases al primer intento | 6/6 | 6/6 |
+| Agente total / fase 2 | 1253,9 / 335,4 s | 792,2 / 199,7 s |
+| Comprobaciones durante el relevo | 190,711 s | 186,321 s |
+| Evaluación externa CPU con producción activa | 164,9 s | 181,3 s |
+| Parada hasta terminar evaluación, aprox. | 28,4 min | 20,9 min |
+| Peticiones normales / canceladas / reintentos API | 86 / 0 / 0 | 71 / 0 / 0 |
+| Llamadas de herramientas / errores registrados | 107 / 5 | 99 / 1 |
+| Conexiones cerradas / con pausa mayor de 10 s | 92 / 4 | 77 / 1 |
+| Pausa máxima entre lecturas | 10 016 ms | 10 014 ms |
+| Tokens de salida de servidor y cliente | 114 414 | 69 820 |
+| Generación ponderada / duración estimada | 113,66 t/s · 1006,6 s | 117,96 t/s · 591,9 s |
+| Prefill / reutilización de entrada | 181,2 s · 94,77 % | 175,0 s · 93,18 % |
+| Trabajadores / copias de expertos iniciales | 17 / 2204 | 17 / 2378 |
+| VRAM libre mínima / muestras bajo 2048 MiB | 2121 MiB · 0/1422 | 2172 MiB · 0/978 |
+| RAM disponible mínima / swap máxima en MiB | 6901 / 0 | 7111 / 0 |
+| Ocultos / propios / suite incluidos propios | 49/49 · 110/110 · 190/190 | 49/49 · 83/83 · 163/163 |
+| Diferenciales pow2 + mixtos / discrepancias | 15 000 + 6000 / 0 | 15 000 + 6000 / 0 |
+| Geometría, máximo por caso / máximo RSS observado | 3,05 s / 844 MiB | 3,28 s / 844 MiB |
+
+**Diagnóstico.** En 4B hubo 26 y 6 cancelaciones con una entrega completa de dos. En 4C ambas terminaron con cero cancelaciones, compactaciones, reinicios y errores del relé. Seis cierres por cliente sin respuesta por ejecución son compatibles con sondeos. Las demás conexiones acabaron en EOF observado desde el motor. Cinco conexiones superaron el antiguo límite entre lecturas. El resultado respalda conservar el relé corregido. No demuestra qué causó cada cancelación anterior ni cuantifica un ahorro causal. Las muestras de memoria no captan picos entre lecturas y no se midió la fluidez interactiva del escritorio.
+
+La mediana descriptiva de fase 1 a 6 fue 1209,75 s (20,16 min), con solo dos observaciones. De los 465,9 s de diferencia, 414,7 s corresponden a tiempo estimado de generación. La segunda produjo 44 594 tokens menos. Las tres funciones públicas aparecieron ya en el primer punto de control de la primera ejecución. En la segunda aparecieron en los pasos 1, 2 y 3 según el plan. El control de alcance verifica archivos, sin imponer el orden semántico. Un adelanto puede provocar trabajo duplicado. La carga, el número de pruebas propias y las copias iniciales variaron. No inferir una mejora del motor ni extrapolar a otras tareas. No se alcanzaron 135–150 t/s.
+
+**Revisión local de 4C.** Las dos entregas se inspeccionaron en orden aleatorio con etiquetas anónimas. Mismas limitaciones de cegamiento. Ambas superaron los casos adicionales de la rúbrica. B2–B5 sin deducciones observadas, con operaciones float64, componentes de ocho vecinos, procedencia propia, geometría real y expectativas independientes. La implementación recalcula los mapas para la procedencia. En B1 aparece una ambigüedad. La especificación admite teselas manuales y exige identificadores únicos. El plan V2 pide enteros sin fijar límite inferior para el identificador. Ambas entregas imponen mínimo cero y rechazan TileOrigin(-7, 0, 0) en un lienzo de un píxel. La entrega 4B lo admite. Los planes producidos por plan_tiles siempre usan índices desde cero. Como criterio conservador, si se consideran válidos todos los enteros únicos, descuento un punto en B1 y estimo **9/10 local en ambas**. Si solo se admiten índices no negativos, no aplicaría esa deducción. No dar por acreditado el objetivo 9,5/10. Conservar la sonda separada del evaluador oficial y resolver el contrato antes de la siguiente serie. La comparación histórica de notas usa otros revisores.
+
+**Coste de validación.** Las seis comprobaciones con datos sumaron 109,583 y 110,313 s. Las generales sumaron 41,432 y 36,412 s. Las recolecciones antes y después sumaron 38,894 y 38,799 s. En los XML de la evaluación final, test_canvas_determinism acumuló 17,891 y 17,912 s frente a 0,012 y 0,013 s en test_mvtec_io. Son tiempos de casos de esa evaluación, no mediciones separadas en cada paso. No se omitió ninguna prueba.
+
+**Validación del laboratorio.** Diez pruebas CPU pasaron juntas en 70,861 s, incluidas dos pausas de 11 s, desconexión del cliente, plazo global con limpieza del agente simulado, plazo individual, filtrado del informe y clasificación de intervalos. Las sondas de revisión se repitieron sobre copias aisladas de las tres entregas. Comparación byte a byte de los dos informes regenerados de 4B y 4C con sus respectivos originales.
+
+**Operación.** Ambas restauraciones verificaron respuesta, autenticación, mismo contenedor, imagen y configuración, contexto, servicio habilitado, laboratorio retirado y puerto cerrado. Claves efímeras truncadas. Comprobación adicional del servicio activo y listo en 8080 tras la segunda. Las dos autorizaciones están consumidas. Sin cambios persistentes de producción.
+
+### Siguiente fase propuesta · 4D
+
+1. Calidad y reproducibilidad, prioridad alta y coste bajo. Aclarar el dominio de identificadores en la especificación de una serie nueva y solicitar una revisión independiente. Separar protocolos y no entrenar ni ajustar prompts con los ocultos. Medir desviaciones del plan por punto de control.
+2. Tiempo de entrega, potencial alto con evidencia de variación. Comparar un reparto de tareas con responsabilidades explícitas frente al plan actual en tareas independientes. Conservar el razonamiento, todos los controles y la evaluación final. Mantener el relé corregido. Medir volumen total y tiempo hasta la solución correcta.
+3. CPU, beneficio acotado y riesgo de validación. Perfilar la construcción del lienzo en una copia aislada. Antes de reutilizar resultados, demostrar igualdad de entradas y dependencias y que se mantiene la comprobación de determinismo. Conservar las seis ejecuciones mientras tanto.
+4. Motor, evidencia insuficiente. Mantener Basalt 0.12.0 sin ajustes en producción. Para estudiar rendimiento puro, controlar copias por capa, entradas y salida generada. Solicitar nueva autorización antes de cualquier ventana GPU.
