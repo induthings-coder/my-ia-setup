@@ -188,6 +188,20 @@ class Harness(unittest.TestCase):
         self.assertIn("RESUME after s1", (run / "logs/run.log").read_text())
 
     # ------------------------------------------------------------------ per-agent timeout and open work
+    def test_4d_protocol(self):
+        c = self.fake("contract", {"1": "hang"})
+        roots = []
+        for label in ('control', 'owners'):
+            run = self.root / label
+            roots.append(run)
+            r = self.run_cv(run, c, STEPS=1, TRIES=1, AGENT_TIMEOUT=3, CVTASK_4D=label)
+            self.assertEqual(r.returncode, 0)
+            self.assertEqual((run/'logs/variant').read_text().strip(), label)
+            self.assertIn("unique signed integer", (run/'base/SPEC.md').read_text())
+            self.assertEqual(self.run_cv(run, c, "--resume").returncode, 4)
+        for file in ("logs/sources.txt", "logs/base.sha256"):
+            self.assertEqual((roots[0]/file).read_bytes(), (roots[1]/file).read_bytes())
+
     def test_global_timeout(self):
         run = self.root / "r-global"
         c = self.fake("global", {"1": "hang"})

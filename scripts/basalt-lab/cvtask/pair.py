@@ -184,8 +184,15 @@ def pair(first, second):
             run['transport'] = summarize(path)
             run["first_definition_step"] = milestones(root)
             run['estimated_low_vram_samples'] = low_memory(root.with_name(root.name + '.window'))
+    variants = [root/'logs/variant' for root in (first, second)]
+    if any(v.exists() for v in variants):
+        labels = [v.read_text().strip() for v in variants]
+        if set(labels) != {'control', 'owners'}:
+            raise ValueError('Expected control and owners')
+        for run, label in zip(runs, labels):
+            run['variant'] = label
     spread = {}
-    if not all(run['complete'] for run in runs):
+    if any(v.exists() for v in variants) or not all(run['complete'] for run in runs):
         return dict(input_hashes=hashes, runs=runs, spread=None)
     for k in ('relay_wall_s','agent_s','decode_tps','prefill_s','decode_s','decode_tokens','checks_s','downtime_s','grade_s'):
         values = [run['totals'][k] for run in runs]

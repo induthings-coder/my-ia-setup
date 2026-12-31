@@ -152,3 +152,16 @@ done
 The optional CPU probe uses Bubblewrap and a disposable copy. It reports a signed tile ID separately
 from the basic API probes. Its output supplements code review. It does not award a score and is
 never passed to the generator. Automatic scoring and the original benchmark remain unchanged.
+
+## Series 4D
+
+`CVTASK_4D=control` adds the signed `tile_idx` contract to the workspace SPEC. `CVTASK_4D=owners` adds the same contract
+plus a per-step ownership note in the prompt. Unset keeps the earlier protocol. A resumed run must use the same value.
+
+`series4d.sh` ran the four windows of 2026-12-31 (control, owners, owners, control). It expects a frozen copy of
+`scripts/basalt-lab` in `~/basalt-cvtask-runs/harness-4d/` with a `harness.sha256`, waits while production is busy, and
+stops on a failed restore, an engine or memory stop, or two hours of accumulated downtime. **It stops production: every
+use needs a new authorisation.** Result: the contract works, the ownership note showed no benefit.
+
+`review_probe.sh <run>` also runs `signed_oracle.py` (144 cases) on 4D runs. `profile_canvas.sh` and `compare_canvas.sh`
+measure the slow canvas test on CPU, about 20 s and 60 s. `pair.py` takes one control and one owners run.

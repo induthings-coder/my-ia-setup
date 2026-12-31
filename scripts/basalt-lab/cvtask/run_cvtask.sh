@@ -59,6 +59,17 @@ check() { local s i; for i in 1 2 3; do s=$(served); [ "$s" = "$MODEL" ] && retu
           die "lab server on $LAB_PORT has '${s:-nothing}', expected $MODEL" 9; }
 
 # ---------------------------------------------------------------- workspace
+variant=${CVTASK_4D:-legacy}
+case "$variant" in
+  legacy) ;;
+  control|owners) source "$HERE/phase4d.sh" || exit 4 ;;
+  *) exit 4 ;;
+esac
+if [[ $RESUME == 1 ]]; then
+  saved=legacy
+  if [[ -f $L/variant ]]; then saved=$(cat "$L/variant"); fi
+  [[ $variant == "$saved" ]] || die "protocol changed during resume" 4
+fi
 manifest() { (cd "$1" && find . -type f ! -path '*/__pycache__/*' ! -path './.pytest_cache/*' ! -name .owed -print0 |
               LC_ALL=C sort -z | xargs -0 -r sha256sum); }
 if [ $RESUME = 0 ]; then
@@ -68,6 +79,12 @@ if [ $RESUME = 0 ]; then
   echo "vision_ad_commit=$(git -C "$VISION_AD" rev-parse HEAD) dirty_files=$(git -C "$VISION_AD" status --porcelain | wc -l)" > "$L/sources.txt"
   sha256sum "$SPEC" "$PLAN" | sed "s#$HOME#~#" >> "$L/sources.txt"
   cp "$SPEC" "$W/SPEC.md"; cp "$PLAN" "$W/PLAN.md"; : > "$W/vsx/segment.py"; : > "$W/$TT"
+  if [[ $variant != legacy ]]; then
+    contract4d >> "$W/SPEC.md" || exit 4
+    printf '%s\n' "$variant" > "$L/variant" || exit 4
+    (cd "$W" && sha256sum SPEC.md) >> "$L/sources.txt" || exit 4
+    sha256sum "$HERE/phase4d.sh" "$HERE/run_cvtask.sh" | cut -d' ' -f1 >> "$L/sources.txt" || exit 4
+  fi
   printf '# Progress\n\n(No step done yet.)\n' > "$W/PROGRESS.md"
   printf '#!/bin/sh\n# test runner: ./t [pytest arguments]\ncd "$(dirname "$0")" && export PYTHONDONTWRITEBYTECODE=1 && [ $# -gt 0 ] || set -- %s\nexec %s -m pytest -q -p no:cacheprovider "$@"\n' "$TT" "$PY" > "$W/t"
   chmod -R u+rwX,go-rwx "$W"; chmod 700 "$W/t"
@@ -226,7 +243,9 @@ clean_tree || die "unsafe workspace entry" 7
 [ -f "$L/checks.tsv" ] || printf 'attempt\toperation\tstart\tend\trc\n' > "$L/checks.tsv"
 T0=$(date +%s)
 for n in $(seq 1 "$STEPS"); do
-  phase "s$n" "Step $n" 1 "You are ENGINEER $n. Do ONLY Step $n. Read PROGRESS.md, then SPEC.md (your step and what it depends on), then the code you build on. Implement it, with tests whose expected values you work out by hand from SPEC.md, including invalid input. Run ./t until everything passes. Then append '## Step $n' to PROGRESS.md: what exists now, decisions, known gaps, test names in backticks (only ones that exist)."
+  assignment=
+  if [[ $variant == owners ]]; then assignment=" $(ownership4d "$n")"; fi
+  phase "s$n" "Step $n" 1 "You are ENGINEER $n. Do ONLY Step $n.$assignment Read PROGRESS.md, then SPEC.md (your step and what it depends on), then the code you build on. Implement it, with tests whose expected values you work out by hand from SPEC.md, including invalid input. Run ./t until everything passes. Then append '## Step $n' to PROGRESS.md: what exists now, decisions, known gaps, test names in backticks (only ones that exist)."
 done
 log "last suite count: ${NTESTS:-unchanged}"
 log "rejected agent runs: $(awk -F'\t' 'NR>1 && ($2!=0||$4!="ok")' "$L/coord.tsv" | wc -l) of $(($(wc -l < "$L/coord.tsv")-1))"

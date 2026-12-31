@@ -744,3 +744,54 @@ La mediana descriptiva de fase 1 a 6 fue 1209,75 s (20,16 min), con solo dos obs
 2. Tiempo de entrega, potencial alto con evidencia de variación. Comparar un reparto de tareas con responsabilidades explícitas frente al plan actual en tareas independientes. Conservar el razonamiento, todos los controles y la evaluación final. Mantener el relé corregido. Medir volumen total y tiempo hasta la solución correcta.
 3. CPU, beneficio acotado y riesgo de validación. Perfilar la construcción del lienzo en una copia aislada. Antes de reutilizar resultados, demostrar igualdad de entradas y dependencias y que se mantiene la comprobación de determinismo. Conservar las seis ejecuciones mientras tanto.
 4. Motor, evidencia insuficiente. Mantener Basalt 0.12.0 sin ajustes en producción. Para estudiar rendimiento puro, controlar copias por capa, entradas y salida generada. Solicitar nueva autorización antes de cualquier ventana GPU.
+
+## Fase 4D · Contrato de identificadores y reparto de tareas · 31 de diciembre de 2026
+
+**Diseño.** Código de 4D preparado por Codex, revisado y ejecutado por Claude Code. Cuatro ventanas autorizadas por el usuario, en orden control, reparto, reparto, control, lanzadas con [series4d.sh](scripts/basalt-lab/cvtask/series4d.sh) desde una copia congelada del laboratorio (`~/basalt-cvtask-runs/harness-4d/`, con SHA-256 comprobado antes y después). Ambas variantes reciben la misma especificación, ampliada con el contrato de `tile_idx` (entero único con signo, sin booleanos). `owners` añade además qué función corresponde a cada fase. Motor, plan V2, contexto y reserva sin cambios. Límite de 45 min por relevo. Antes de empezar pasaron las 18 pruebas del laboratorio.
+
+### Mediciones
+
+[Informe agregado](scripts/basalt-lab/results/2026-12-31/cvtask-4d.json). Manifiestos iniciales idénticos en las cuatro.
+
+| Medición | 114339 · control | 120245 · reparto | 122359 · reparto | 124901 · control |
+|---|---:|---:|---:|---:|
+| Relevo | 874,6 s | 1031,4 s | 1256,1 s | 1126,5 s |
+| Agente | 698,5 s | 856,8 s | 1079,7 s | 946,5 s |
+| Tokens generados | 59 027 | 75 824 | 100 648 | 82 970 |
+| Generación ponderada | 117,6 t/s | 116,1 t/s | 116,1 t/s | 117,2 t/s |
+| Prefill | 157,0 s | 159,0 s | 162,5 s | 191,0 s |
+| Comprobaciones | 178,0 s | 176,3 s | 178,1 s | 181,7 s |
+| Fase más larga (agente) | s2, 142 s | s4, 203 s | s4, 332 s | s3, 365 s |
+| Ocultos / propios / suite | 49 · 89 · 169 | 49 · 97 · 177 | 49 · 109 · 189 | 49 · 101 · 181 |
+| Diferenciales / discrepancias | 21 000 / 0 | 21 000 / 0 | 21 000 / 0 | 21 000 / 0 |
+| Identificadores con signo | 144/144 | 144/144 | 144/144 | 144/144 |
+| VRAM libre mínima / muestras bajo 2048 MiB | 1743 · 5/882 | 1998 · 4/1027 | 2101 · 0/1240 | 2050 · 0/1119 |
+| Indisponibilidad | 974 s | 1129 s | 1355 s | 1227 s |
+
+- Las 24 fases se aceptaron al primer intento, sin cancelaciones, reintentos API, compactaciones, reinicios ni swap. Indisponibilidad acumulada, 78 min.
+- Producción restaurada y verificada tras cada ventana. Al final, servicio activo, mismo contenedor y laboratorio retirado. **Las cuatro autorizaciones están consumidas.**
+- Media del relevo, control 1000,6 s y reparto 1143,8 s, con rangos solapados.
+- En las cuatro, `upsample_map`, `fuse_tiles` y `segment_view` aparecieron en las fases 1, 2 y 3 previstas. El adelanto de trabajo visto en una ejecución de 4C no se repitió en ningún control.
+
+### Interpretación
+
+- **El contrato funciona.** Las cuatro entregas aceptan y ordenan identificadores con signo. Dos de 4C y la de las 06:34 los rechazaban. Conservarlo en series nuevas.
+- **El reparto no muestra ventaja.** Fue un 14 % más lento de media, pero con dos ejecuciones por variante la diferencia no se distingue de la variación normal. Tampoco hubo adelantos que corregir. Se descarta por falta de beneficio, sin afirmar que perjudique.
+- **El tiempo sigue a los tokens generados.** En las seis entregas de 4C y 4D, relevo ≈ 280 s + 10 ms por token (r = 0,996). La relación es en parte mecánica, porque la generación forma parte del relevo. El exceso se concentra en una fase por ejecución, distinta cada vez.
+
+### Coste de test_canvas_determinism, medido en CPU
+
+- El perfil atribuye 12,8 s de unos 18 s a 92 lecturas de imagen (`imread`). Reutilizar en memoria hasta 64 imágenes redujo la prueba de 18,4 a 11,8 s, con salida idéntica y 73 MB más de pico (dos medidas por variante, alternadas).
+- Extrapolado a seis llamadas, unos 40 s por relevo, en torno al 4 %. Es una estimación. No se ha aplicado, porque la caché sustituye en memoria una función del código sometido a prueba. Las seis comprobaciones siguen completas.
+
+### Revisión ciega independiente de 4C
+
+Subagente nuevo, mismas rúbrica y reglas de anonimato, dos entregas en orden aleatorio, sin métricas. **Ambas, 10/10 con la especificación original y 9/10 con el contrato aclarado.** Único defecto puntuado, rechazar `tile_idx` negativos. Considera que la especificación original lo dejaba abierto, en línea con Codex. 250 escenas aleatorias por entrega coincidieron con su oráculo. De 16 fallos introducidos a propósito, las pruebas propias de cada entrega detectaron 11. Se escaparon la procedencia sin suavizado, sigma ignorada en la fusión, el orden x0 antes que y0, la conversión a float32 y los identificadores negativos. La sesión se ejecutó con Opus 5.6, no con el Opus 5.5 histórico, así que las notas no son estrictamente comparables. **Las cuatro entregas de 4D no tienen revisión de calidad.** No se les asigna nota.
+
+La entrega de las 06:34, con 10/10 anterior, también rechaza identificadores negativos. Su revisor lo anotó sin descuento.
+
+### Siguiente fase propuesta · 4E
+
+1. Revisión ciega de las entregas de 4D con el contrato incluido, sin GPU.
+2. Cambiar de tarea. cvtask ya no discrimina en corrección, con ocho entregas completas y 49/49 en todas. Preparar en CPU una tarea de varios módulos, con pruebas ocultas nuevas.
+3. Mantener motor y configuración. Cualquier ventana GPU requiere autorización nueva.

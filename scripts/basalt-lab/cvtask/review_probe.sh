@@ -9,7 +9,7 @@ run=$(realpath "${1:?run directory required}")
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cp -r "$run/work/vsx" "$work/"
-cp "$here/review_probe.py" "$work/"
+cp "$here/review_probe.py" "$here/signed_oracle.py" "$work/"
 rc=0
 validation_box "$work" private --ro-bind "$PYENV/bin/python" review_probe.py >/dev/null 2>&1 || rc=$?
 case $rc in
@@ -17,3 +17,11 @@ case $rc in
   10) echo 'probes passed, signed ID rejected' ;;
   *) echo "probe failure rc=$rc"; exit "$rc" ;;
 esac
+
+if [[ -f $run/logs/variant ]]; then
+  validation_box "$work" private --ro-bind "$PYENV/bin/python" signed_oracle.py >/dev/null 2>&1 || {
+    echo 'signed oracle failed'
+    exit 1
+  }
+  echo 'signed oracle passed (144 cases)'
+fi
