@@ -1067,3 +1067,13 @@ El control sin cambios pasó. Las pruebas propias fallaron ante 9 de 12 alteraci
 **Estimaciones, sin extrapolar a una mejora real.** En Batchtask, la generación representa aproximadamente el 88,1 % del tiempo de intentos. Llegar a 135 o 150 t/s exigiría aumentar la tasa un 29,0 % o un 43,3 %. Fijando longitud y demás costes, los intentos durarían unos 891 o 815 s. En cvtask 4D la mejora de tasa necesaria sería del 15,8 % o del 28,6 %. Eliminar todos los controles públicos de Batchtask ahorraría menos de cinco segundos y perdería protección funcional.
 
 **Prioridad si se retoma.** Primero, comparar tiempos hasta solución correcta con entradas y rúbrica idénticas y medir generación redundante sin restringir el razonamiento útil. Segundo, perfilar coste marginal de borradores y solapamiento CPU/GPU antes de otra modificación de kernels. Tercero, probar reutilización de prefijos y pasadas de prefill para contexto largo. No repetir perfiles iniciales por tecnología sin evidencia nueva. Ninguna mejora se adopta por velocidad aislada.
+
+### Revisión ciega independiente de Batchtask · Claude Code, 31 de diciembre de 2026
+
+Subagente nuevo de Opus 5.6 sobre una copia del paquete anónimo review-ed73rm4_, sin autor, métricas ni resultados. **9,0/10**, con 9,5 en la lectura indulgente y 8,5 en la estricta. Sin defectos funcionales dentro del contrato. Coincidencia completa con un oráculo propio en 97 casos límite y 5000 aleatorios del informe integrado, unos 3000 de SQL, 4000 grupos de sweep y 4000 listas de summary. Lote máximo de 200 000 eventos en 4,4 s como mucho.
+
+- Las dos deducciones, de 0,5 cada una, corresponden a las pruebas propias. Faltan límites numéricos (attempt, tokens, end, longitud de nombres, aceptación exacta de 20 000 eventos) y conflictos con ambos registros fuera de la ventana, aunque tests/README.md afirma cubrirlos. La segunda depende de la interpretación.
+- Detectaron 16 de 26 fallos introducidos. Codex obtuvo 9 de 12 con otra selección. Ambas revisiones coinciden en el hueco de los límites.
+- No se alcanza de forma acreditada el objetivo de 9,5/10. La nota no es comparable con las de cvtask.
+
+**Aplicación.** El método pasa al trabajo diario con [mistral-relay.py](scripts/mistral-relay.py) y su [guía](MISTRAL-RELAY.md). Plan de Opus, una sesión de Mistral por paso, puerta con las pruebas del proyecto y revisión final de Opus. Las instrucciones piden probar el último valor aceptado y el primero rechazado de cada límite. Es una recomendación general, sin casos privados. Su efecto no está medido.
