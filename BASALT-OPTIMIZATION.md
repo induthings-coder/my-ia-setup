@@ -2,7 +2,7 @@
 
 ## Estado vigente · 31 de diciembre de 2026
 
-**Plan reabierto.** El acta de cierre se escribió sin conocer el plan original de fases. Queda por medir long24, ya preparada en CPU. 4E está cerrada y conserva los ajustes automáticos. Ver la [corrección](#corrección-del-cierre-y-plan-original--31-de-diciembre-de-2026) al final. Conservar Basalt 0.12.0 original mientras tanto.
+**Plan cerrado.** Conservar Basalt 0.12.0 original con los ajustes automáticos. Las fases 4A a 4E del plan original están hechas y el usuario descartó las fases 5 y 6. Ver el [cierre definitivo](#cierre-definitivo-del-plan--31-de-diciembre-de-2026) al final, que sustituye al acta anterior.
 
 **Dictamen 4J. No se alcanza el objetivo conjunto.** Batchtask real superó 437/437 casos con 104,65 tokens/s en 18 min 31 s de intentos. En cvtask 4D las cuatro entregas pasaron 49/49 con 116,63 tokens/s ponderados y 6,5–8/10 tras revisión. Conservar Basalt 0.12.0 original. Producción restaurada y verificada. La autorización de una ventana queda consumida. Ver [agregados](scripts/basalt-lab/results/2026-12-31/batchtask-4j.json) y dictamen al final.
 
@@ -1119,10 +1119,10 @@ Subagente nuevo de Opus 5.6 sobre una copia del paquete anónimo review-ed73rm4_
 | 4A. Aislamiento y evaluador | Muy alta | Hecha | Fase 4A |
 | 4B. Repetir cvtask para medir consistencia | Muy alta | Hecha | 4B, 4C y 4D registradas. Siete entregas completas más tras la primera |
 | 4C. Optimizar las validaciones automáticas | Alta | Hecha | Ejecución concurrente aplicada el 31 de diciembre. Ver la preparación en CPU |
-| 4D. Proyectos largos con long24 | Alta | **Preparada, sin medir** | Batchtask tiene cuatro etapas y no lo sustituye. Existe la referencia con 0.10.0, 64/65 en 3 h 13 min |
+| 4D. Proyectos largos con long24 | Alta | **Hecha** | 64/65 en 1 h 52 min, frente a 64/65 en 3 h 13 min con 0.10.0. Ver el resultado al final |
 | 4E. Automático frente a 17/3 | Alta | **Hecha** | Se mantiene el automático. Ver el resultado de 4E al final |
-| 5. C++, AVX2 y CUDA | Media | Parcial | Dos cambios AVX2 medidos en CPU, sin ventaja. CUDA sin explorar |
-| 6. Políticas de expertos y MTP | Baja | Ensayada | Perfiles A1 y B1 y regla v3, sin mejora demostrada |
+| 5. C++, AVX2 y CUDA | Media | Descartada | Dos cambios AVX2 medidos en CPU, sin ventaja. CUDA sin explorar |
+| 6. Políticas de expertos y MTP | Baja | Descartada | Perfiles A1 y B1 y regla v3, sin mejora demostrada |
 
 En el acta de cierre, dejan de ser válidos el cierre del plan y el aplazamiento de 17/3. Siguen vigentes las mediciones, los descartes y los restos por limpiar.
 
@@ -1151,3 +1151,52 @@ Sin ventanas GPU ni cambios en producción. Ninguna medición de 4D ni de 4E tod
 - **Diferencia.** −1,34 % de tiempo por token para 17/3, intervalo del 95 % de −4,09 a +0,68 %. Por bloques, −5,11, +0,34, −0,02 y −0,49 %. Casi todo procede del primer arranque automático, más lento que los otros tres.
 - **Explicación.** El automático eligió 17 trabajadores en los cuatro arranques. El número máximo de borradores apenas actúa, porque el motor ya propone menos. Fueron 0,77 borradores por token en automático y 0,76 con 17/3, y unos 1,99 frente a 1,96 tokens por ventana.
 - **Límites.** Cuatro bloques en un solo día. Un efecto inferior al 3 % no se puede descartar, pero no justifica el cambio. No repetir esta comparación con la misma versión del motor.
+
+### Resultado de long24 (4D del plan original) · 31 de diciembre de 2026
+
+**El relevo largo termina con la misma corrección funcional que en 0.10.0 y en bastante menos tiempo.** Una sola ejecución. [Resultados](scripts/basalt-lab/results/2026-12-31/long24-4d.json). Producción restaurada y verificada en 46,3 s. Autorización consumida.
+
+| | 0.10.0, 21 de diciembre | 0.12.0, 31 de diciembre |
+|---|---:|---:|
+| Pruebas ocultas | 64/65 | 64/65 |
+| Duración del relevo | 3 h 13 min | 1 h 52 min |
+| Ejecuciones rechazadas | 2 de 34 | 4 de 36 |
+| Agente en pasos, revisiones y correcciones, min | 99, 59 y 15 | 64,5, 28,5 y 12,7 |
+| Revisión ciega conjunta, misma rúbrica | 7,5 | 7,25 |
+
+- **Comparación.** La duración no mide solo el motor. La serie de 0.10.0 incluyó una caída provocada en el paso 8 y validaciones en serie. El tiempo de agente, 105,7 min frente a 173, es la comparación más limpia, aunque también depende de los tokens generados.
+- **Prueba fallida.** `test_s18_table`, la misma que en 0.10.0. Pasa `align` como la cadena `"lr"` y la entrega solo admite lista o tupla. Con listas, los demás casos de esa prueba dan el resultado de la referencia. La especificación no fija el tipo.
+- **Pruebas propias.** 1079 de Mistral y 1159 del repositorio completo, todas aprobadas. 1740 líneas de código y 4238 de pruebas.
+- **Ejecuciones rechazadas.** Las cuatro (f2, s14 dos veces, s20) tienen el mismo origen. El revisor lee la especificación completa y, en las revisiones 1 y 2, reclamó cambios de los pasos 14 y 20. El primer corrector los rechazó y el segundo los aplicó. Al llegar esos pasos ya no había pruebas que añadir. Costó 7,8 min y ningún error en la entrega. Es un defecto de las instrucciones del laboratorio, sin corregir. Bastaría indicar al revisor que no exija reglas de pasos posteriores.
+- **Motor.** 113,9 tokens/s ponderados sobre 590 457 tokens. La generación ocupó el 77 % del relevo y la lectura de contexto el 15 %, con un 95 % de reutilización. Contexto máximo de 116 072 tokens y dos compactaciones, ambas en revisiones.
+- **Estabilidad.** Sin reinicios del motor ni uso de swap. Mínimos de 2022 MiB libres en GPU y 6588 MiB de RAM disponible. Es la ventana más larga hasta ahora con 0.12.0, casi dos horas.
+- **Sin acreditar.** La variación entre ejecuciones.
+
+### Revisión ciega de long24 · 31 de diciembre de 2026
+
+**Empate en calidad, 7,25 para la entrega de 0.12.0 y 7,5 para la de 0.10.0.** Un solo revisor, Opus 5.6, con ambas entregas etiquetadas al azar y una rúbrica escrita antes de revisar. El 8,5 histórico de la misma entrega de 0.10.0 usó otra rúbrica y no es comparable. Claude Code reprodujo después los cuatro defectos de corrección y la aceptación de registros falsos.
+
+- **Uso normal.** 29 577 comprobaciones por entrega, sin incumplimientos en ninguna.
+- **Defectos de 0.12.0, con entradas inválidas o extremas.** `history.append` lanza `TypeError` o `RecursionError` en lugar de `InsightError`. `fmt_fixed` y las tablas fallan con enteros de más de 4300 cifras. `normalise` pierde precisión con vectores de magnitud próxima a 1e-161. `build_prototypes` acepta clases cuya media es cero e inventa un centro.
+- **Defectos de 0.10.0.** El mismo de `build_prototypes` en menos casos. `ViewResult` acepta un resultado `OK` con severidad crítica y digest falso, algo que la entrega nueva rechaza. Más reglas duplicadas.
+- **Pruebas propias.** Detectaron 14 de 19 alteraciones del código en 0.12.0 y 16 en 0.10.0. En la nueva quedan nombres de prueba que contradicen las enmiendas, consecuencia de las revisiones adelantadas.
+- **Material.** Paquete, sondas y correspondencia en `~/basalt-cvtask-runs/blind-long24/`, fuera de Git.
+
+## Cierre definitivo del plan · 31 de diciembre de 2026
+
+**Decisión.** Mantener Basalt 0.12.0 sin modificar, con ajustes automáticos y 2048 MiB de reserva de VRAM. Este cierre sustituye al acta del commit 593674e.
+
+| Fase del plan original | Resultado |
+|---|---|
+| 4A. Aislamiento y evaluador | Hecha |
+| 4B. Consistencia de cvtask | Hecha. Todas las entregas completas pasan 49/49 |
+| 4C. Validaciones automáticas | Hecha. 36 % menos de tiempo por validación |
+| 4D. Proyectos largos con long24 | Hecha. 64/65 en 1 h 52 min, 7,25/10 |
+| 4E. Automático frente a 17/3 | Hecha. Se mantiene el automático |
+| 5. C++, AVX2 y CUDA | Descartada por el usuario |
+| 6. Políticas de expertos y MTP | Descartada por el usuario |
+
+- **Por qué se descartan 5 y 6.** Un 10 % más de velocidad de generación ahorraría unos 8 min de los 112 de long24, y los ensayos previos no dieron mejora. Reabrir la 5 solo si un perfilado señala un coste concreto, y la 6 con una versión nueva del motor.
+- **Objetivos.** Corrección funcional alcanzada en cvtask y Batchtask, y 64/65 en long24 por un formato que la especificación no fija. Velocidad de 135 a 150 tokens/s, no alcanzada, entre 105 y 117. Calidad sostenida de 9,5/10, no alcanzada.
+- **Consecuencia práctica.** El motor nuevo acorta el trabajo sin cambio apreciable de calidad. El límite está en entradas inválidas y casos extremos, y las revisiones de Mistral no los encuentran. Se mantiene la revisión final de Opus.
+- **Pendiente fuera del plan.** Limpieza de imágenes y contenedores desde el 6 de enero, con autorización expresa. El trabajo sigue con la tarea de vision-ad y [mistral-relay.py](scripts/mistral-relay.py).

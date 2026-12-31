@@ -1,0 +1,363 @@
+{
+ "run": "20261231-175241",
+ "task": "long24",
+ "engine": "basalt:0.12.0",
+ "settings": "automatic",
+ "relay_wall_s": 6713.0,
+ "agent_runs": 36,
+ "rejected_runs": 4,
+ "open_phases": [],
+ "agent_s": {
+  "steps": 3871.3,
+  "reviews": 1709.0,
+  "fixes": 763.5,
+  "rejected_included": 465.7
+ },
+ "grade": {
+  "hidden_failed": 1,
+  "hidden_failing": "test_s18_table",
+  "hidden_passed": 64,
+  "hidden_rc": 1,
+  "hidden_s": 1.7,
+  "own_failed": 0,
+  "own_passed": 1079,
+  "own_rc": 0,
+  "own_s": 2.0,
+  "suite_failed": 0,
+  "suite_passed": 1159,
+  "suite_rc": 0,
+  "suite_s": 23.2,
+  "suite_skipped": 0
+ },
+ "decode": {
+  "tokens": 590457,
+  "seconds": 5185.9,
+  "tps": 113.86
+ },
+ "prefill_s": 1034.0,
+ "prompt_reuse_pct": 95.1,
+ "peak_context_tokens": 116072,
+ "compactions": 2,
+ "checks_s": {
+  "collect_after": {
+   "calls": 32,
+   "failed": 0,
+   "seconds": 103.44
+  },
+  "collect_before": {
+   "calls": 32,
+   "failed": 0,
+   "seconds": 104.32
+  },
+  "core": {
+   "calls": 32,
+   "failed": 0,
+   "seconds": 151.88
+  },
+  "ledger": {
+   "calls": 32,
+   "failed": 0,
+   "seconds": 1.12
+  },
+  "ledger_before": {
+   "calls": 28,
+   "failed": 0,
+   "seconds": 0.957
+  },
+  "scope": {
+   "calls": 32,
+   "failed": 0,
+   "seconds": 2.031
+  }
+ },
+ "memory": {
+  "engine_anon_max_mib": 49517,
+  "gpu_free_min_mib": 2022,
+  "gpu_used_max_mib": 13884,
+  "host_available_min_mib": 6588,
+  "samples": 6430,
+  "swap_used_max_mib": 0
+ },
+ "window": {
+  "engine_restarts": 0,
+  "lab_load_s": 44.5,
+  "lab_port_closed": 1,
+  "lab_removed": 1,
+  "prod_answers": 1,
+  "prod_context_262144": 1,
+  "prod_rejects_no_key": 1,
+  "prod_same_config": 1,
+  "prod_same_container": 1,
+  "prod_same_image": 1,
+  "prod_stop_s": 2.0,
+  "ram_available_after_stop_mib": 58804,
+  "relay_rc": 0,
+  "relay_s": 6716.7,
+  "restore_s": 46.3,
+  "run": "20261231-175241",
+  "service_enabled": 1,
+  "stop_reason": "finished",
+  "task": "long24"
+ },
+ "phases": {
+  "f1": {
+   "tries": 1,
+   "wall_s": 59.5,
+   "agent_s": 51.7,
+   "output": 3699,
+   "peak_context": 40939
+  },
+  "f2": {
+   "tries": 2,
+   "wall_s": 389.0,
+   "agent_s": 372.6,
+   "output": 32822,
+   "peak_context": 90364
+  },
+  "f3": {
+   "tries": 1,
+   "wall_s": 162.5,
+   "agent_s": 153.8,
+   "output": 13820,
+   "peak_context": 65554
+  },
+  "f4": {
+   "tries": 1,
+   "wall_s": 194.8,
+   "agent_s": 185.4,
+   "output": 17257,
+   "peak_context": 69306
+  },
+  "r1": {
+   "tries": 1,
+   "wall_s": 326.6,
+   "agent_s": 323.2,
+   "output": 32449,
+   "peak_context": 75172
+  },
+  "r2": {
+   "tries": 1,
+   "wall_s": 318.1,
+   "agent_s": 314.5,
+   "output": 30969,
+   "peak_context": 85461
+  },
+  "r3": {
+   "tries": 1,
+   "wall_s": 529.6,
+   "agent_s": 525.9,
+   "output": 46547,
+   "peak_context": 116072
+  },
+  "r4": {
+   "tries": 1,
+   "wall_s": 549.2,
+   "agent_s": 545.4,
+   "output": 44392,
+   "peak_context": 102900
+  },
+  "s1": {
+   "tries": 1,
+   "wall_s": 154.3,
+   "agent_s": 147.1,
+   "output": 13144,
+   "peak_context": 41579
+  },
+  "s10": {
+   "tries": 1,
+   "wall_s": 176.5,
+   "agent_s": 168.4,
+   "output": 16214,
+   "peak_context": 56536
+  },
+  "s11": {
+   "tries": 1,
+   "wall_s": 176.6,
+   "agent_s": 168.5,
+   "output": 15650,
+   "peak_context": 57409
+  },
+  "s12": {
+   "tries": 1,
+   "wall_s": 153.7,
+   "agent_s": 145.5,
+   "output": 13684,
+   "peak_context": 55642
+  },
+  "s13": {
+   "tries": 1,
+   "wall_s": 114.0,
+   "agent_s": 105.7,
+   "output": 8874,
+   "peak_context": 48859
+  },
+  "s14": {
+   "tries": 3,
+   "wall_s": 296.6,
+   "agent_s": 271.8,
+   "output": 22464,
+   "peak_context": 50003
+  },
+  "s15": {
+   "tries": 1,
+   "wall_s": 161.7,
+   "agent_s": 153.3,
+   "output": 13542,
+   "peak_context": 59022
+  },
+  "s16": {
+   "tries": 1,
+   "wall_s": 206.8,
+   "agent_s": 198.4,
+   "output": 18997,
+   "peak_context": 65718
+  },
+  "s17": {
+   "tries": 1,
+   "wall_s": 156.1,
+   "agent_s": 147.6,
+   "output": 13794,
+   "peak_context": 53785
+  },
+  "s18": {
+   "tries": 1,
+   "wall_s": 139.5,
+   "agent_s": 130.8,
+   "output": 11567,
+   "peak_context": 54095
+  },
+  "s19": {
+   "tries": 1,
+   "wall_s": 93.2,
+   "agent_s": 84.5,
+   "output": 6452,
+   "peak_context": 49884
+  },
+  "s2": {
+   "tries": 1,
+   "wall_s": 144.4,
+   "agent_s": 137.0,
+   "output": 13733,
+   "peak_context": 45291
+  },
+  "s20": {
+   "tries": 2,
+   "wall_s": 193.7,
+   "agent_s": 176.4,
+   "output": 14599,
+   "peak_context": 62273
+  },
+  "s21": {
+   "tries": 1,
+   "wall_s": 202.5,
+   "agent_s": 193.6,
+   "output": 19018,
+   "peak_context": 67628
+  },
+  "s22": {
+   "tries": 1,
+   "wall_s": 279.0,
+   "agent_s": 270.0,
+   "output": 25493,
+   "peak_context": 87037
+  },
+  "s23": {
+   "tries": 1,
+   "wall_s": 265.7,
+   "agent_s": 256.6,
+   "output": 25154,
+   "peak_context": 79979
+  },
+  "s24": {
+   "tries": 1,
+   "wall_s": 246.0,
+   "agent_s": 236.5,
+   "output": 22504,
+   "peak_context": 87687
+  },
+  "s3": {
+   "tries": 1,
+   "wall_s": 145.8,
+   "agent_s": 138.3,
+   "output": 13069,
+   "peak_context": 46239
+  },
+  "s4": {
+   "tries": 1,
+   "wall_s": 140.2,
+   "agent_s": 132.7,
+   "output": 12460,
+   "peak_context": 47154
+  },
+  "s5": {
+   "tries": 1,
+   "wall_s": 104.7,
+   "agent_s": 97.2,
+   "output": 8516,
+   "peak_context": 46074
+  },
+  "s6": {
+   "tries": 1,
+   "wall_s": 143.6,
+   "agent_s": 135.9,
+   "output": 12939,
+   "peak_context": 49953
+  },
+  "s7": {
+   "tries": 1,
+   "wall_s": 105.1,
+   "agent_s": 97.0,
+   "output": 8264,
+   "peak_context": 47491
+  },
+  "s8": {
+   "tries": 1,
+   "wall_s": 110.3,
+   "agent_s": 102.5,
+   "output": 8370,
+   "peak_context": 48230
+  },
+  "s9": {
+   "tries": 1,
+   "wall_s": 183.9,
+   "agent_s": 176.0,
+   "output": 17115,
+   "peak_context": 57374
+  }
+ },
+ "reference_0_10_0": {
+  "hidden": "64/65",
+  "wall_min": 193,
+  "rejected": "2 of 34",
+  "agent_min": {
+   "steps": 99,
+   "reviews": 59,
+   "fixes": 15
+  },
+  "note": "included a deliberate engine kill in step 8; gates ran one after another"
+ },
+ "blind_review": {
+  "reviewers": 1,
+  "model": "Opus 5.6 subagent",
+  "labels_random": true,
+  "score_0_12_0": 7.25,
+  "score_0_10_0": 7.5,
+  "deductions_0_12_0": {
+   "correctness": 2.0,
+   "fidelity": 0,
+   "design": 0.25,
+   "tests": 0.5
+  },
+  "deductions_0_10_0": {
+   "correctness": 0.5,
+   "fidelity": 0.75,
+   "design": 1.0,
+   "tests": 0.25
+  },
+  "mutations_detected_of_19": {
+   "0.12.0": 14,
+   "0.10.0": 16
+  },
+  "note": "both deliveries scored with one new rubric; not comparable with the historical 8.5"
+ }
+}
