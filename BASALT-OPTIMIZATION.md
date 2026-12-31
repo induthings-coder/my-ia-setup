@@ -4,6 +4,16 @@
 
 **Plan cerrado.** Conservar Basalt 0.12.0 original con los ajustes automáticos. Las fases 4A a 4E del plan original están hechas y el usuario descartó las fases 5 y 6. Ver el [cierre definitivo](#cierre-definitivo-del-plan--31-de-diciembre-de-2026) al final, que sustituye al acta anterior.
 
+### Resultados consolidados
+
+| Tarea en Basalt 0.12.0 | Pruebas ocultas | Generación ponderada | Calidad revisada |
+|---|---:|---:|---|
+| [cvtask, serie 4D](scripts/basalt-lab/results/2026-12-31/cvtask-4d.json) | 49/49 en las cuatro | 116,63 t/s | 6,5–8/10 tras el contraste de 4G |
+| [Batchtask](scripts/basalt-lab/results/2026-12-31/batchtask-4j.json) | 437/437 | 104,65 t/s | [9 y 9,5/10](scripts/basalt-lab/results/2026-12-31/revision-batchtask-4j.md), dos revisiones |
+| [long24, fase 4D original](scripts/basalt-lab/results/2026-12-31/long24-4d.json) | 64/65 | 113,86 t/s | 7,25/10 con la rúbrica común |
+
+Cada tarea tiene su propia rúbrica. Las dos notas de Batchtask corresponden a una misma entrega. El revisor de Codex hizo lectura estática. En long24 se compararon dos entregas con un solo revisor. Estas muestras no acreditan calidad sostenida ni permiten atribuir al motor toda la reducción de tiempo.
+
 **Dictamen 4J. No se alcanza el objetivo conjunto.** Batchtask real superó 437/437 casos con 104,65 tokens/s en 18 min 31 s de intentos. En cvtask 4D las cuatro entregas pasaron 49/49 con 116,63 tokens/s ponderados y 6,5–8/10 tras revisión. Conservar Basalt 0.12.0 original. Producción restaurada y verificada. La autorización de una ventana queda consumida. Ver [agregados](scripts/basalt-lab/results/2026-12-31/batchtask-4j.json) y dictamen al final.
 
 ## Historial de 4I
@@ -1199,4 +1209,8 @@ Sin ventanas GPU ni cambios en producción. Ninguna medición de 4D ni de 4E tod
 - **Por qué se descartan 5 y 6.** Un 10 % más de velocidad de generación ahorraría unos 8 min de los 112 de long24, y los ensayos previos no dieron mejora. Reabrir la 5 solo si un perfilado señala un coste concreto, y la 6 con una versión nueva del motor.
 - **Objetivos.** Corrección funcional alcanzada en cvtask y Batchtask, y 64/65 en long24 por un formato que la especificación no fija. Velocidad de 135 a 150 tokens/s, no alcanzada, entre 105 y 117. Calidad sostenida de 9,5/10, no alcanzada.
 - **Consecuencia práctica.** El motor nuevo acorta el trabajo sin cambio apreciable de calidad. El límite está en entradas inválidas y casos extremos, y las revisiones de Mistral no los encuentran. Se mantiene la revisión final de Opus.
-- **Pendiente fuera del plan.** Limpieza de imágenes y contenedores desde el 6 de enero, con autorización expresa. El trabajo sigue con la tarea de vision-ad y [mistral-relay.py](scripts/mistral-relay.py).
+### Seguimiento fuera del plan
+
+- Si se vuelve a usar long24, especificar si align admite cadenas además de listas y tuplas. Limitar cada revisión intermedia a los requisitos de los pasos ya ejecutados. Versionar esos cambios antes de comparar otra serie y mantener el 64/65 original.
+- La limpieza de imágenes y contenedores queda pendiente de autorización expresa a partir del 6 de enero de 2027. No hay autorización vigente para nuevas ventanas GPU.
+- El siguiente trabajo propuesto es seleccionar una tarea de vision-ad y acordar su alcance antes de usar [mistral-relay.py](scripts/mistral-relay.py). Ver la [guía operativa](MISTRAL-RELAY.md) y el [traspaso](TRASPASO-BASALT.md).

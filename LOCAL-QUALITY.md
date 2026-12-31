@@ -1,6 +1,8 @@
 # Local AI quality program
 
-**2026-12-31 · Basalt 0.12.0.** [Batchtask reference](scripts/basalt-lab/results/2026-12-31/batchtask-4j.json) passed 437/437 private checks in one real run with 1110.905 s of agent attempts including public checks and 104.65 decode tokens/s. The four cvtask 4D submissions all passed 49/49, but the stricter [4G review](BASALT-OPTIMIZATION.md) yielded 6.5–8/10. Keep historical grades separate. The combined speed and quality target remains unmet.
+**2026-12-31 · Basalt 0.12.0.** [Batchtask reference](scripts/basalt-lab/results/2026-12-31/batchtask-4j.json) passed 437/437 private checks in one real run with 1110.905 s of agent attempts including public checks and 104.65 decode tokens/s. The four cvtask 4D submissions all passed 49/49, but the stricter [4G review](BASALT-OPTIMIZATION.md) yielded 6.5–8/10. The [Batchtask reviews](scripts/basalt-lab/results/2026-12-31/revision-batchtask-4j.md) scored 9.0 and 9.5/10. The second was a static review.
+
+[Long24](scripts/basalt-lab/results/2026-12-31/long24-4d.json) passed 64/65 hidden tests in 6713 s at 113.86 decode tokens/s. The same reviewer scored 0.12.0 at 7.25/10 and 0.10.0 at 7.5/10 using a common rubric. Both failed the same table alignment case. One run per version, different validation schedules and a deliberate interruption on 0.10.0 limit the comparison. The target of 135–150 tokens/s with sustained quality of at least 9.5/10 remains unmet. See the [final decision](BASALT-OPTIMIZATION.md#cierre-definitivo-del-plan--31-de-diciembre-de-2026).
 
 Goal set by the user on 2026-11-29: a local AI that handles repo analysis, document and diagram
 generation (e.g. an interactive HTML architecture diagram) and programming, at a quality close to

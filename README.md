@@ -2,7 +2,7 @@
 
 > **The host no longer runs the layout described here:** since 2026-12-21 it runs Mistral 5 Nano on Basalt for coding, with Qwen3.8-Flash-Next on Strata on demand for the family chat. See "Current layout" in `CLAUDE.md`, and use `ai-mode classic` to return to this layout.
 
-> [Basalt tuning and benchmarks](BASALT-OPTIMIZATION.md) covers the 2048 MiB desktop VRAM reserve, the three GPU experiments and the decision to keep the default decoding policy.
+> **Basalt study closed on 2026-12-31.** Keep stock 0.12.0 with automatic settings, 262,144 tokens and a 2048 MiB desktop reserve. See the [final assessment](BASALT-OPTIMIZATION.md#cierre-definitivo-del-plan--31-de-diciembre-de-2026), [quality results](LOCAL-QUALITY.md) and [handoff](TRASPASO-BASALT.md). The [relay guide](MISTRAL-RELAY.md) covers work on real repositories.
 
 A reproducible bare-metal install of a **hybrid AI server**: local
 [`llama.cpp`](https://github.com/ggml-org/llama.cpp) models on a single
