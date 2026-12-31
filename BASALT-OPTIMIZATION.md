@@ -1,5 +1,9 @@
 # Optimización de Basalt para programación local
 
+## Estado vigente · 31 de diciembre de 2026
+
+**4B cerrada.** Dos ventanas consumidas y producción restaurada. Una entrega completa en 25,2 min, 49/49 ocultos y 178/178 de la suite. La otra se interrumpió por tiempo. Corrección del relé validada en CPU después de medir. Ver [resultados y siguiente fase](#fase-4b--dos-ventanas-de-cvtask--31-de-diciembre-de-2026). Ninguna autorización GPU pendiente.
+
 ## Estado al cierre del 30 de diciembre de 2026
 
 **Producción sigue en Basalt 0.12.0 con contexto de 262 144 tokens y reserva de 2048 MiB para el escritorio.** El script [mistral-create.sh](scripts/mistral-create.sh) escribe la reserva al crear el contenedor. Se puede ajustar mediante `VRAM_RESERVE_MIB`. El motor gestiona el perfil de expertos, el número de hilos y la especulación. Ninguna variante del laboratorio se desplegó.
@@ -628,3 +632,52 @@ En [cvtask](scripts/basalt-lab/cvtask/README.md), con instrucciones de reproducc
 **Medición exploratoria.** En el ensayo simulado de tres fases con cinco intentos, las cuatro llamadas con MVTec sumaron 83,682 s (20,92 s por llamada), las cinco generales 23,322 s y las ocho recolecciones 29,369 s. Un intento fuera de alcance no recibió datos y uno falló intencionadamente en pytest. No comparar esos tiempos directamente con las seis fases de Claude Code. Mantener todos los controles. Cualquier ensayo posterior de reutilización de resultados debe garantizar que las dependencias, la configuración, los datos y el código evaluado no han variado.
 
 **4B pendiente de autorización.** Medir dos repeticiones nuevas con la misma versión del lanzador 4A y el motor de producción sin modificar. Usar directorios nuevos, comprobar restauración entre ventanas y comparar por separado tiempos de motor, agente, validación y evaluación externa. La referencia de 14,8 min utilizó el protocolo anterior. No mezclar sus tiempos con la nueva serie para estimar la varianza. Mantener los límites de calidad y revisar especialmente el mínimo libre de VRAM.
+
+## Fase 4B · Dos ventanas de cvtask · 31 de diciembre de 2026
+
+**Diseño.** Dos ejecuciones independientes del protocolo 4A en `353d713`, con autorización para ambas interrupciones. Mismas fuentes y manifiesto inicial verificados byte a byte, mismo plan V2, directorios y procesos nuevos. Claude Code local, Basalt 0.12.0, Mistral 5 Nano MXFP4 con pesos de solo lectura, contexto 262 144, reserva 2048 MiB y políticas automáticas. Límite de 45 minutos para la ejecución de cada relevo, aparte de arranque, restauración y evaluación CPU. Se comprobó que producción estaba libre antes de parar. Se esperó a terminar la primera evaluación antes de abrir la segunda ventana.
+
+[Informe numérico](scripts/basalt-lab/results/2026-12-31/cvtask-4b.json) y [reproducción del análisis](scripts/basalt-lab/cvtask/README.md). En el equipo, cada identificador corresponde a un directorio bajo `~/basalt-cvtask-runs/` y otro con sufijo `.window`. Se conservaron localmente los originales privados. El informe exporta métricas y huellas, sin transcripciones, soluciones ni material oculto.
+
+| Medición | 20261231-075007 | 20261231-083911 |
+|---|---:|---:|
+| Ventana local hasta restauración verificada (CET) | 07:50:07–08:36:41 | 08:39:11–09:05:57 |
+| Indisponibilidad hasta verificación | 2794 s | 1606 s |
+| Carga del laboratorio / restauración | 45,6 / 46,8 s | 44,5 / 47,2 s |
+| Relevo completo del supervisor, incluida preparación | 2700,1 s, límite | 1511,8 s, finalizado |
+| Fases aceptadas | 2/6 | 6/6 al primer intento |
+| Trabajadores elegidos automáticamente | 17 | 26 |
+| Peticiones con cierre / canceladas | 76 / 26 | 85 / 6 |
+| Tokens de servidor / en peticiones canceladas | 262 463 / 106 132 | 122 314 / 29 046 |
+| Tiempo estimado de generación en canceladas | 882,8 s | 246,1 s |
+| Tiempo de agente en la fase 2 | 1965,8 + 306,9 s | 700,2 s |
+| Ocultos / propios / suite incluidos propios | 49/49 · 47/47 · 127/127 | 49/49 · 98/98 · 178/178 |
+| Diferenciales pow2 + mixtos / discrepancias | 15 000 + 6000 / 0 | 15 000 + 6000 / 0 |
+| Geometría y RSS / evaluación CPU externa | OK / 136,7 s | OK / 153,3 s |
+| Prefill / generación estimada | 151,9 / 2306,1 s | 175,4 / 1084,6 s |
+| Generación ponderada incluidas cancelaciones | 113,81 t/s | 112,77 t/s |
+| Reutilización de tokens de entrada | 95,58 % | 95,27 % |
+| Comprobaciones automáticas dentro del relevo | 113,166 s | 193,445 s |
+| Copias iniciales de expertos | 2204 | 2378 |
+| VRAM libre mínima / muestras bajo 2048 MiB | 1001 MiB · 5/2610 | 383 MiB · 7/1481 |
+| RAM disponible mínima / swap máxima en MiB | 7150 / 0 | 6711 / 0 |
+
+**Interpretación.** En la primera ventana la fase 2 tuvo una compactación, diez eventos de reintento API y un resultado de error con ECONNRESET. Pasó en el segundo intento. El límite interrumpió el segundo intento de la fase 3. La copia evaluada incluye cambios sin aceptar (273 líneas en segment.py frente a 260 en el punto de control 2). Los aciertos funcionales de esa copia no certifican la entrega del plan. De 26 cancelaciones, 22 se asignan a la fase 2 y cuatro quedan fuera de fases cerradas. No se cuenta una petición sin línea final. El tiempo de agente de una fase interrumpida no se puede reconstruir solo con coord.tsv.
+
+En la segunda ventana, 1508,2 s desde el inicio cronometrado de la fase 1 hasta cerrar la 6, 1316,5 s de agente y 193,445 s de controles contando también la primera recolección previa al cronómetro. De esos controles, 112,356 s corresponden a MVTec, 40,590 s a pruebas generales y 39,692 s a las dos series de recolecciones. Las seis cancelaciones y dos reintentos API ocurrieron en la fase 2. Los 93 268 tokens declarados por el cliente coinciden con la suma de las 79 peticiones con fin normal. Las canceladas representan el 23,7 % de los tokens del servidor. Los tiempos de generación se estiman con tokens divididos por tasas impresas y redondeadas. Están incluidos en los tiempos del agente. Los 246 s asociados a cancelaciones no son un ahorro garantizado. Desde la parada hasta el fin de la evaluación transcurrieron unos 29,3 minutos, con producción ya restaurada durante la evaluación.
+
+**Límites.** Una entrega completa de dos impide estimar dispersión de entregas completas. Se deja spread en null. Mantener aparte los 14,8 minutos y el 10/10 ciego del protocolo anterior. Falta revisión ciega de la nueva entrega. No se acredita 9,5/10 ni 135–150 t/s. La selección automática de trabajadores y las capacidades iniciales difirieron. No atribuir el resultado a un ajuste concreto. En la segunda ventana hubo tres muestras bajo 700 MiB, máximo dos consecutivas. El monitor exige cinco consecutivas con VRAM bajo 700 MiB o RAM disponible bajo 1200 MiB. No hubo parada por presión ni reinicios del motor. El mínimo físico merece seguimiento incluso con la reserva intacta.
+
+**Restauración.** En ambas ventanas se verificaron respuesta, autenticación, contexto, mismo contenedor, imagen y configuración, servicio habilitado, laboratorio retirado y puerto cerrado. Claves temporales truncadas. Comprobación adicional del servicio activo y listo en 8080 tras la segunda. Sin cambios persistentes en producción. Ambas autorizaciones agotadas.
+
+### Defecto del relé y continuación
+
+En el código de Basalt, serve/service_core.py, done_line (126–151), agrupa cancelaciones bajo end=cancelled. No especifica quién cerró la conexión. En scripts/basalt-lab/cvtask/fwd.py, el extremo unix-to-tcp conservaba el timeout de conexión de 10 s en recv y sendall. pipe captura OSError y cierra ambos sentidos. La primera serie mostró varias generaciones de unos 10 s con la misma longitud de entrada. Los registros no miden intervalos entre bytes y no prueban una causa única.
+
+**Prueba CPU.** test_fwd.py devolvió EOF en el primer byte tras 11 s con el original. Una copia temporal y después el archivo corregido superaron dos pausas de 11 s y el cierre. Se aplicó settimeout(None) tras conectar solo después de ambas ventanas. Se conservan el límite de conexión y los plazos del agente y supervisor. Tres pruebas del exportador verifican entradas, datos parciales y filtrado. Instrucciones en el README del laboratorio.
+
+**Prioridades para 4C.**
+
+1. Estabilidad del transporte. Beneficio potencial alto, dificultad baja, defecto reproducido, impacto GPU pendiente. Instrumentar en CPU los cierres por extremo, errores y pausas máximas sin contenido. Probar desconexión y expiración del plazo global. Después, con autorización nueva, repetir desde cero con el relé corregido. Comparar entregas completas, reintentos y coste de fase 2.
+2. Revisar a ciegas la entrega completa de 08:39 con la misma rúbrica y sin métricas de rendimiento. Mantener 49/49, suite completa y diferenciales. Evaluar además la fluidez del escritorio y correlacionar picos de VRAM con las solicitudes antes de estudiar capacidad. Riesgo alto si se reduce margen.
+3. Controles CPU. Beneficio acotado y medido, riesgo de ocultar regresiones. Perfilar MVTec y recolecciones sin omitir pruebas. Aplazar cambios de perfiles, hilos y especulación hasta disponer de una referencia estable.

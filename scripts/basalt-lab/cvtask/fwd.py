@@ -51,7 +51,15 @@ def main():
         listener.bind(path)
         os.umask(old)
         listener.listen(16)
-        serve(listener, lambda: socket.create_connection(("127.0.0.1", port), timeout=10))
+
+        def connect_lab():
+            upstream = socket.create_connection(("127.0.0.1", port), timeout=10)
+            # Bound connection setup only. A long prefill or a pause between
+            # chunks can exceed 10 s. The agent and window have outer deadlines.
+            upstream.settimeout(None)
+            return upstream
+
+        serve(listener, connect_lab)
     elif mode == "tcp-to-unix":
         port, path = int(sys.argv[2]), sys.argv[3]
         listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

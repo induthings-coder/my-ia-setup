@@ -82,3 +82,35 @@ nice -n 15 bash grade.sh "$scratch"
 A resumed agent attempt keeps its interrupted stream and configuration. It uses a fresh suffix such as
 `s2.1.resume1.jsonl`. Log readers should use coord.tsv to count completed attempts. The original workspace is
 restored from the latest phase checkpoint before resuming.
+
+## Phase 4B · paired export
+
+Run from this directory after both supervisors have restored production and finished CPU grading.
+This command works offline. It creates a new file and refuses to overwrite an existing report.
+
+```bash
+runs=~/basalt-cvtask-runs
+python3 -B pair.py "$runs/20261231-075007" "$runs/20261231-083911" /tmp/cvtask-4b.json
+```
+
+The exporter checks the two source manifests, restoration flags, ephemeral key cleanup, memory samples,
+grade and server totals. Only selected counters, timestamps in run IDs, categories and digests leave the
+private folders. Keep streams, generated code and private evaluations out of version control.
+
+- `complete` means the protocol reached the end with all phases closed. Check evaluation counters
+  separately. A stopped run is graded on the working tree at interruption, which may contain edits
+  beyond the latest checkpoint. A missing spread means that two complete runs were unavailable.
+- `relay_s` includes startup of the coordinator and the first test collection. `relay_wall_s` goes
+  from the first phase timer through the last phase. Only complete runs report that interval and
+  aggregate client counters. `checks_s` includes both collections. CPU grading follows restoration.
+- Server totals include cancelled generations. `decode_s` is reconstructed from printed token counts
+  and rounded rates. `outside` counts logged requests outside saved phase spans, including interrupted
+  work. An interrupted request may never emit a closing line. Client output and server totals can differ.
+- `attempts` contains attempts with a coordinator record. `unfinished_streams` includes events for
+  phases without a closing timestamp. API retries, server cancellations and gate rejections describe
+  different levels and cannot be summed as unique failures.
+
+Both 4B windows used commit `353d713`. After the two windows we fixed a timeout inherited from TCP
+connection setup in `fwd.py`. The 10 s limit now applies only to connecting. Reproduce the regression
+check with `python3 -B -m unittest -v test_fwd test_pair`. The local fake server pauses for 11 s before
+each of two bytes. No production service or GPU is involved. Keep subsequent measurements separate.
