@@ -2,7 +2,7 @@
 
 ## Estado vigente · 31 de diciembre de 2026
 
-**Plan reabierto.** El acta de cierre se escribió sin conocer el plan original de fases. Quedan por medir long24 y la comparación con 17/3, ya preparadas en CPU. Ver la [corrección](#corrección-del-cierre-y-plan-original--31-de-diciembre-de-2026) al final. Conservar Basalt 0.12.0 original mientras tanto.
+**Plan reabierto.** El acta de cierre se escribió sin conocer el plan original de fases. Queda por medir long24, ya preparada en CPU. 4E está cerrada y conserva los ajustes automáticos. Ver la [corrección](#corrección-del-cierre-y-plan-original--31-de-diciembre-de-2026) al final. Conservar Basalt 0.12.0 original mientras tanto.
 
 **Dictamen 4J. No se alcanza el objetivo conjunto.** Batchtask real superó 437/437 casos con 104,65 tokens/s en 18 min 31 s de intentos. En cvtask 4D las cuatro entregas pasaron 49/49 con 116,63 tokens/s ponderados y 6,5–8/10 tras revisión. Conservar Basalt 0.12.0 original. Producción restaurada y verificada. La autorización de una ventana queda consumida. Ver [agregados](scripts/basalt-lab/results/2026-12-31/batchtask-4j.json) y dictamen al final.
 
@@ -1118,7 +1118,7 @@ Subagente nuevo de Opus 5.6 sobre una copia del paquete anónimo review-ed73rm4_
 | 4B. Repetir cvtask para medir consistencia | Muy alta | Hecha | 4B, 4C y 4D registradas. Siete entregas completas más tras la primera |
 | 4C. Optimizar las validaciones automáticas | Alta | Hecha | Ejecución concurrente aplicada el 31 de diciembre. Ver la preparación en CPU |
 | 4D. Proyectos largos con long24 | Alta | **Preparada, sin medir** | Batchtask tiene cuatro etapas y no lo sustituye. Existe la referencia con 0.10.0, 64/65 en 3 h 13 min |
-| 4E. Automático frente a 17/3 | Alta | **Preparada, sin medir** | Solo hay una serie corta del 30 de diciembre con un arranque por celda |
+| 4E. Automático frente a 17/3 | Alta | **Hecha** | Se mantiene el automático. Ver el resultado de 4E al final |
 | 5. C++, AVX2 y CUDA | Media | Parcial | Dos cambios AVX2 medidos en CPU, sin ventaja. CUDA sin explorar |
 | 6. Políticas de expertos y MTP | Baja | Ensayada | Perfiles A1 y B1 y regla v3, sin mejora demostrada |
 
@@ -1133,3 +1133,19 @@ Sin ventanas GPU ni cambios en producción. Ninguna medición de 4D ni de 4E tod
 - **4E preparada.** [spec4e](scripts/basalt-lab/spec4e/README.md) alterna ocho arranques con peticiones idénticas y respuestas cortadas a 800 tokens. Regla de decisión fijada antes de medir. Duración estimada 35 min, límite 45.
 - **Qué compara 4E.** El motor crea 26 trabajadores, mide 17 frente a 26 y conserva el recuento más rápido. Por defecto propone hasta 3 borradores. `spec: 3` los reduce a 2. La diferencia principal es, por tanto, 3 borradores frente a 2.
 - **Comprobaciones.** 6 pruebas de `test_long24`, 5 de `test_spec4e`, 6 de `test_cvtask` y 12 de transporte y validación, todas aprobadas. Incluyen ambas ventanas completas con Docker y systemd simulados, y la restauración tras error, interrupción y falta de memoria. El protocolo congelado 4G de Batchtask no cambió.
+
+### Resultado de 4E · automático frente a 17/3 · 31 de diciembre de 2026
+
+**Se mantienen los ajustes automáticos.** 17/3 no cumplió la regla fijada antes de medir. [Resultados](scripts/basalt-lab/results/2026-12-31/spec-4e.json). Ocho arranques, 152 respuestas medidas, ventana de 31 min con producción restaurada y verificada. Autorización consumida.
+
+| | Automático | 17/3 |
+|---|---:|---:|
+| Tokens/s ponderados | 109,09 | 110,98 |
+| Primer token, petición corta, s | 0,275 | 0,275 |
+| Primer token, documento de unos 20 000 tokens, s | 8,48 | 8,43 |
+| Aceptación de borradores | 64,8 % | 64,8 % |
+| Función validada con 501 casos | 4 de 4 | 4 de 4 |
+
+- **Diferencia.** −1,34 % de tiempo por token para 17/3, intervalo del 95 % de −4,09 a +0,68 %. Por bloques, −5,11, +0,34, −0,02 y −0,49 %. Casi todo procede del primer arranque automático, más lento que los otros tres.
+- **Explicación.** El automático eligió 17 trabajadores en los cuatro arranques. El número máximo de borradores apenas actúa, porque el motor ya propone menos. Fueron 0,77 borradores por token en automático y 0,76 con 17/3, y unos 1,99 frente a 1,96 tokens por ventana.
+- **Límites.** Cuatro bloques en un solo día. Un efecto inferior al 3 % no se puede descartar, pero no justifica el cambio. No repetir esta comparación con la misma versión del motor.

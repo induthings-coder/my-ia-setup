@@ -1,6 +1,7 @@
 # Phase 4E (original plan): automatic settings against 17/3
 
-Prepared and simulated on CPU on 2026-12-31. **Not measured yet: the window needs a new explicit authorisation.**
+**Measured on 2026-12-31: keep the automatic settings** (17/3 was 1.3 % faster, 95 % interval -4.1 to +0.7 %). Result in
+`../results/2026-12-31/spec-4e.json`. Another window needs a new explicit authorisation.
 
 What differs: with the automatic settings Basalt creates 26 pool workers, measures 17 against 26 and keeps the faster
 count (17 in most starts), and proposes up to 3 draft tokens per window. `spec: 3` limits a window to 3 rows, which is

@@ -29,7 +29,7 @@ def start(folder, arm):
         raise ValueError(f'{folder.name}: pool of {pool} workers')
     mem = list(csv.DictReader((folder/'samples.csv').open()))
     return dict(name=folder.name, arm=arm, rows=rows, pool=pool, active=int(active[-1]) if active else pool,
-                slots=int(re.findall(r'(\d+) of 512 experts per layer', log)[-1]),
+                slots=int(re.findall(r'VRAM expert tier [\d.]+ GiB, (\d+) of 512', log)[-1]),
                 pressure=(folder/'pressure').exists(), gpu_free_min_mib=min((int(r['gpu_free']) for r in mem), default=None),
                 host_available_min_mib=min((int(r['host_available_mib']) for r in mem), default=None))
 

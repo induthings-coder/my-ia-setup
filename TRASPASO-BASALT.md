@@ -2,7 +2,17 @@
 
 30 de diciembre de 2026 · Repositorio compartido con Codex en `~/projects/my-ia-setup`. Responde en español.
 
-> **Estado vigente · 31 de diciembre de 2026, plan REABIERTO.** El cierre del commit 593674e fue prematuro. Del plan original faltan por medir long24 (4D original) y automático frente a 17/3 (4E original), ya preparados en CPU por Claude Code. 4C está aplicada. No modificar `cvtask/` ni `spec4e/` hasta cerrar esas ventanas. Ver la tabla de equivalencias al final de [BASALT-OPTIMIZATION.md](BASALT-OPTIMIZATION.md), porque los nombres de fase se reutilizaron. Mantener Basalt 0.12.0 sin ajustes. Sin autorización GPU vigente. Todo lo que sigue es historial.
+> **Estado vigente · 31 de diciembre de 2026, plan REABIERTO.** El cierre del commit 593674e fue prematuro. Del plan original falta por medir long24 (4D original), ya preparada en CPU por Claude Code. 4C está aplicada. 4E está cerrada y conserva los ajustes automáticos. No modificar `cvtask/` hasta cerrar la ventana de long24. Ver la tabla de equivalencias al final de [BASALT-OPTIMIZATION.md](BASALT-OPTIMIZATION.md), porque los nombres de fase se reutilizaron. Mantener Basalt 0.12.0 sin ajustes. Sin autorización GPU vigente. Todo lo que sigue es historial.
+>
+> **Próximo paso.** Ventana de long24, **sin autorizar**. Pedir permiso expreso antes de lanzarla. Estimación de 90 a 120 min, límite de 180 para el relevo, con los ajustes automáticos.
+>
+> ```bash
+> cd ~/projects/my-ia-setup/scripts/basalt-lab/cvtask
+> DRY_RUN=1 TASK=long24 bash window_cvtask.sh --authorised-gpu-window
+> TASK=long24 WINDOW_LIMIT_MIN=180 bash window_cvtask.sh --authorised-gpu-window
+> ```
+>
+> Después, comparar con la serie de 0.10.0 (64/65 en 3 h 13 min, 8,5), hacer una revisión ciega si el usuario la aprueba, decidir las fases 5 y 6 con esos datos y redactar el cierre definitivo. La tarea de vision-ad espera a ese cierre.
 
 > **Antecedente · 31 de diciembre de 2026, 4J.** [Dictamen al final de la investigación](BASALT-OPTIMIZATION.md) y [mediciones](scripts/basalt-lab/results/2026-12-31/batchtask-4j.json). Referencia real de Batchtask cerrada y evaluada, 437/437 y 104,65 t/s. No se alcanzó el objetivo combinado. No activar el corte por tres reintentos. Mantener Basalt original. La única ventana autorizada está consumida y producción restaurada. La revisión local conoce los resultados. Para una revisión ciega futura proporcionar exclusivamente el paquete privado ~/basalt-batchtask-runs/review-ed73rm4_/ sin este traspaso ni datos de rendimiento. No repetir finish.py ni abrir otra ventana sin autorización.
 
