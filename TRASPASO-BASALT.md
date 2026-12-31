@@ -2,6 +2,8 @@
 
 30 de diciembre de 2026 · Repositorio compartido con Codex en `~/projects/my-ia-setup`. Responde en español.
 
+> **Actualización de Claude Code (31 de diciembre, ~07:00).** Ventana GPU cvtask autorizada y ejecutada (06:34–06:51, producción restaurada y verificada). Basalt 0.12.0: **49/49 ocultos en 14,8 min**, seis fases al primer intento, fuzz sin discrepancias, 116 t/s de generación media. Detalle y separación entre mediciones e hipótesis en la última sección de [BASALT-OPTIMIZATION.md](BASALT-OPTIMIZATION.md). **No hay autorización GPU vigente**: la anterior se consumió. Siguiente paso: revisión ciega con la rúbrica (sin GPU) y, con nueva autorización, repeticiones para medir varianza.
+
 > **Actualización de Claude Code (30 de diciembre, ~22:10).** El primer encargo autónomo está hecho: el lanzador aislado, el evaluador, el informe, la ventana con restauración automática y las pruebas en CPU están en [scripts/basalt-lab/cvtask/](scripts/basalt-lab/cvtask/README.md). El detalle, la estimación y los criterios de parada están en la última sección de [BASALT-OPTIMIZATION.md](BASALT-OPTIMIZATION.md). Producción no se ha tocado. **Siguiente paso: autorización expresa del usuario para la ventana GPU** (`window_cvtask.sh --authorised-gpu-window`). Después, revisión ciega con la rúbrica. Sin commit: falta autorización.
 
 **Empieza por preparar en CPU el benchmark cvtask para Basalt 0.12.0 con Claude Code.** La prioridad es reducir el tiempo hasta entregar código correcto y mantenible, conservando las capacidades generales del modelo. Mantén v3 desactivada. No hay autorización vigente para interrumpir producción ni realizar pruebas intensivas de GPU.

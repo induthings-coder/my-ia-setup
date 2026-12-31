@@ -517,7 +517,7 @@ Coste de la puerta medido con el `claude` falso: unos 28 s por intento (varias e
 - RAM, VRAM y swap cada segundo (`monitor.py`), carga del motor, parada y restauración de producción.
 - Evaluación en CPU tras restaurar: 49 casos ocultos, tests propios, suite del repositorio, alcance, fuzz diferencial (15 000 casos pow2 y 6 000 mixtos) y geometría de producción. Las salidas brutas quedan en `grade/`, fuera del repositorio.
 
-### Ventana GPU propuesta, pendiente de autorización
+### Ventana GPU propuesta (autorizada y ejecutada el 31 de diciembre; ver la sección siguiente)
 
 - **Comando:** `bash scripts/basalt-lab/cvtask/window_cvtask.sh --authorised-gpu-window`. Comprobación previa en solo lectura con `DRY_RUN=1`: superada a las 21:40, sin detener nada.
 - **Duración estimada:** 40–50 min. Detener producción, unos 5 s. Carga del motor de laboratorio, unos 50 s. Relevo, 34–37 min en el histórico con 0.10.0 más unos 3 min de puertas. Restauración y comprobación, aproximadamente 1 min. La evaluación en CPU va después, con producción ya activa.
@@ -536,3 +536,40 @@ Coste de la puerta medido con el `claude` falso: unos 28 s por intento (varias e
 
   El resultado queda en `window.json`.
 - **Revisión ciega pendiente:** tras la ventana, una revisión de corrección y mantenibilidad con la rúbrica de `bench-private/cvtask/RUBRIC.md` sobre `vsx/segment.py` y `tests/test_segment.py`, sin decir al revisor la versión ni la ejecución. El evaluador histórico era Opus 5.5 adversarial. Si la revisión la hace otro evaluador, la nota no es directamente comparable con 9 y 9,5.
+
+## Ventana GPU cvtask con Basalt 0.12.0 · 31 de diciembre de 2026, 06:34–06:51
+
+Autorizada por el usuario en el chat ("si, lanza la ventana GPU"). Comprobación previa `DRY_RUN=1` superada a las 06:34:10. Ejecución `~/basalt-cvtask-runs/20261231-063415/` (registros, evaluación e informe fuera del repositorio). Imagen original `basalt:0.12.0`, configuración de producción copiada (contexto 262 144, reserva 2048 MiB), Claude Code 2.1.358 local en el entorno aislado, una sola ejecución.
+
+### Mediciones
+
+- **Producción parada 16 min 54 s** (06:34:15–06:51:09). Parada 1,7 s, carga del laboratorio 44,6 s, relevo 920 s, restauración y comprobación 47,8 s. RAM disponible tras parar producción: 59 701 MiB.
+- **Restauración verificada:** respuesta correcta, mismo contenedor (`d881ff218282`), misma imagen, mismo SHA-256 de configuración, 401 sin clave, contexto 262 144, laboratorio eliminado, puerto 18080 cerrado, servicio habilitado. Sin reinicios del motor. Motivo de fin: `finished`.
+- **Relevo: 886,9 s (14,8 min)** para las seis fases, **6 de 6 aceptadas al primer intento**, sin trabajo pendiente ni compactaciones. Tiempo de agente 690,9 s, de los que unos 580 s esperando al modelo y unos 19 s en herramientas. Las puertas entre fases suman unos 180 s.
+- **Calidad automática:** ocultos **49/49**; tests propios 83/83; solo cambió `PROGRESS.md`, `tests/test_segment.py` y `vsx/segment.py`; fuzz diferencial 15 000 pow2 y 6 000 mixtos sin discrepancias; geometría de producción y RSS correctas.
+- **Suite del repositorio:** 154 pasan, 2 omitidos y 7 fallan. Los 7 son `tests/test_canvas_determinism.py` con `FileNotFoundError` porque el entorno aislado del evaluador no monta el conjunto MVTec AD 2 de `/data/vis-sandbox`. No dependen del cambio del agente. Para la próxima evaluación conviene montar ese directorio en solo lectura o excluir ese archivo de forma explícita.
+- **Motor, por fase:**
+
+| Fase | Peticiones | Tokens de prompt | Reutilizados | Prefill s | Tokens generados | Generación s | t/s | TTFT mediana / máx. s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| s1 | 22 | 1 037 559 | 987 090 | 40,8 | 11 213 | 101,6 | 110,4 | 0,3 / 15,7 |
+| s2 | 11 | 489 305 | 457 282 | 25,6 | 14 574 | 122,6 | 118,9 | 0,9 / 6,6 |
+| s3 | 8 | 324 050 | 299 014 | 18,6 | 8 097 | 69,6 | 116,3 | 0,7 / 6,6 |
+| s4 | 10 | 392 371 | 361 260 | 24,5 | 9 163 | 79,5 | 115,3 | 2,35 / 6,5 |
+| s5 | 11 | 463 427 | 428 491 | 26,6 | 9 521 | 81,5 | 116,8 | 1,7 / 6,5 |
+| s6 | 8 | 320 226 | 282 411 | 26,6 | 6 118 | 51,3 | 119,3 | 3,35 / 7,7 |
+| **Total** | **70** | **3 026 938** | **2 815 548 (93 %)** | **162,7** | **58 686** | **506,1** | **116** | |
+
+- **Memoria:** VRAM usada máx. 13 943 MiB (mínimo libre 1962 MiB), RAM disponible mínima 7336 MiB, swap 0, memoria anónima del motor 49 012 MiB.
+
+### Estimaciones e hipótesis (no medidas)
+
+- **Frente al histórico con 0.10.0** (49/49 en 33,6 y 36,9 min): unas 2,3–2,5 veces más rápido. Es una sola ejecución frente a dos, con otro lanzador (aislado, sin Git) y otra versión de Claude Code; tómese como orden de magnitud, no como A/B.
+- **Dónde va el tiempo:** la generación (506 s) es el 73 % del tiempo de modelo y el prefill (163 s) el 23 %, con 93 % del prompt reutilizado. La palanca principal sigue siendo la generación; la reutilización de prefijos ya funciona. Los tokens de razonamiento no aparecen en el registro del motor y no se pueden separar de la salida.
+- Las puertas (~30 s por fase, sobre todo `./t`) son ya el 20 % del relevo.
+
+### Pendiente
+
+- **Revisión ciega** de corrección y mantenibilidad con `bench-private/cvtask/RUBRIC.md` sobre `vsx/segment.py` y `tests/test_segment.py`, sin indicar versión ni ejecución. Hasta entonces no hay nota comparable con 9 y 9,5.
+- Repetir la ejecución para tener varianza antes de sacar conclusiones de tiempo.
+- Ajustar el evaluador para la suite del repositorio (montar `/data/vis-sandbox` en solo lectura).
