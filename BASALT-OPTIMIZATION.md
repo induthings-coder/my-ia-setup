@@ -1078,6 +1078,8 @@ Subagente nuevo de Opus 5.6 sobre una copia del paquete anónimo review-ed73rm4_
 - Detectaron 16 de 26 fallos introducidos. Codex obtuvo 9 de 12 con otra selección. Ambas revisiones coinciden en el hueco de los límites.
 - No se alcanza de forma acreditada el objetivo de 9,5/10. La nota no es comparable con las de cvtask.
 
+**Segunda revisión ciega de Batchtask.** Codex asignó 9,5/10 en lectura estática, con una deducción por redundancia. El contraste posterior en CPU confirmó que las pruebas propias dejan pasar un conflicto ignorado cuando ambos registros terminan antes de la ventana. El original sí lo resuelve. Se conservan ambas notas y sigue sin acreditarse 9,5/10 sostenido. Ver [acta, rúbrica y sondas](scripts/basalt-lab/results/2026-12-31/revision-batchtask-4j.md).
+
 **Aplicación.** El método pasa al trabajo diario con [mistral-relay.py](scripts/mistral-relay.py) y su [guía](MISTRAL-RELAY.md). Plan de Opus, una sesión de Mistral por paso, puerta con las pruebas del proyecto y revisión final de Opus. Las instrucciones piden probar el último valor aceptado y el primero rechazado de cada límite. Es una recomendación general, sin casos privados. Su efecto no está medido.
 
 ## Cierre del plan de trabajo · 31 de diciembre de 2026
