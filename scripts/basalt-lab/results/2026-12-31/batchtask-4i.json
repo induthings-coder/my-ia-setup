@@ -1,0 +1,251 @@
+{
+  "phase": "4I",
+  "date": "2026-12-31",
+  "base_commit": "ea5c8c2",
+  "cpu_only": true,
+  "protocol_4g": "f55af5ad0aad11bae44d85defccc61f3367db7c0f30db2e5fb1053ea2fa0134f",
+  "verified_4h": true,
+  "sha256": {
+    "integrated.py": "73ff96a99efb2431b84215438c308bf8158fd104301adc49a41dee238ebc4187",
+    "observations.py": "c12e11bc420c5a83187c756adb337ec7696722b0247e37eab2affc7218e322ad",
+    "test_integrated.py": "2a2de9426e9aa7dc1043834e8c3c02cf6329dbb5e36d81b85eed4fc7f33b7dae"
+  },
+  "unittest": {
+    "total": 38,
+    "passed": 38,
+    "seconds": 34.937
+  },
+  "cli": "2.1.358",
+  "api": "synthetic loopback",
+  "inference": false,
+  "production_access": false,
+  "infrastructure": "double",
+  "implementation": "public simulator",
+  "retry_limit": 3,
+  "guardian": {
+    "controller_exit": 73,
+    "authenticated_fixture_restored": true
+  },
+  "runs": [
+    [
+      {
+        "mode": "persistent",
+        "reason": "retry_limit",
+        "seconds": 3.975,
+        "accepted": [
+          "sql"
+        ],
+        "resumed": false,
+        "observed_processes": 21,
+        "sleep_seen": false,
+        "restored": true,
+        "listener_closed": true,
+        "live_remaining": 0,
+        "calls": 3,
+        "denied": 3,
+        "confirmed": false,
+        "streak": 3,
+        "retries": 3,
+        "peak": 3,
+        "relays_removed": 2
+      },
+      {
+        "mode": "transient",
+        "reason": "closed",
+        "seconds": 5.233,
+        "accepted": [
+          "sql",
+          "sweep",
+          "summary",
+          "report"
+        ],
+        "resumed": true,
+        "observed_processes": 79,
+        "sleep_seen": false,
+        "restored": true,
+        "listener_closed": true,
+        "live_remaining": 0,
+        "calls": 3,
+        "denied": 1,
+        "confirmed": true,
+        "streak": 0,
+        "retries": 1,
+        "peak": 1,
+        "relays_removed": 4
+      },
+      {
+        "mode": "signal",
+        "reason": "signal",
+        "seconds": 2.215,
+        "accepted": [
+          "sql"
+        ],
+        "resumed": false,
+        "observed_processes": 21,
+        "sleep_seen": true,
+        "restored": true,
+        "listener_closed": true,
+        "live_remaining": 0,
+        "calls": 1,
+        "denied": 0,
+        "confirmed": false,
+        "streak": 0,
+        "retries": 0,
+        "peak": 0,
+        "relays_removed": 2
+      },
+      {
+        "mode": "loss",
+        "reason": "engine",
+        "seconds": 2.216,
+        "accepted": [
+          "sql"
+        ],
+        "resumed": false,
+        "observed_processes": 22,
+        "sleep_seen": true,
+        "restored": true,
+        "listener_closed": true,
+        "live_remaining": 0,
+        "calls": 1,
+        "denied": 0,
+        "confirmed": false,
+        "streak": 0,
+        "retries": 0,
+        "peak": 0,
+        "relays_removed": 2
+      },
+      {
+        "mode": "deadline",
+        "reason": "deadline",
+        "seconds": 5.155,
+        "accepted": [
+          "sql"
+        ],
+        "resumed": false,
+        "observed_processes": 22,
+        "sleep_seen": true,
+        "restored": true,
+        "listener_closed": true,
+        "live_remaining": 0,
+        "calls": 1,
+        "denied": 0,
+        "confirmed": false,
+        "streak": 0,
+        "retries": 0,
+        "peak": 0,
+        "relays_removed": 2
+      }
+    ],
+    [
+      {
+        "mode": "persistent",
+        "reason": "retry_limit",
+        "seconds": 3.925,
+        "accepted": [
+          "sql"
+        ],
+        "resumed": false,
+        "observed_processes": 19,
+        "sleep_seen": false,
+        "restored": true,
+        "listener_closed": true,
+        "live_remaining": 0,
+        "calls": 3,
+        "denied": 3,
+        "confirmed": false,
+        "streak": 3,
+        "retries": 3,
+        "peak": 3,
+        "relays_removed": 2
+      },
+      {
+        "mode": "transient",
+        "reason": "closed",
+        "seconds": 5.352,
+        "accepted": [
+          "sql",
+          "sweep",
+          "summary",
+          "report"
+        ],
+        "resumed": true,
+        "observed_processes": 84,
+        "sleep_seen": false,
+        "restored": true,
+        "listener_closed": true,
+        "live_remaining": 0,
+        "calls": 3,
+        "denied": 1,
+        "confirmed": true,
+        "streak": 0,
+        "retries": 1,
+        "peak": 1,
+        "relays_removed": 4
+      },
+      {
+        "mode": "signal",
+        "reason": "signal",
+        "seconds": 2.225,
+        "accepted": [
+          "sql"
+        ],
+        "resumed": false,
+        "observed_processes": 23,
+        "sleep_seen": true,
+        "restored": true,
+        "listener_closed": true,
+        "live_remaining": 0,
+        "calls": 1,
+        "denied": 0,
+        "confirmed": false,
+        "streak": 0,
+        "retries": 0,
+        "peak": 0,
+        "relays_removed": 2
+      },
+      {
+        "mode": "loss",
+        "reason": "engine",
+        "seconds": 2.214,
+        "accepted": [
+          "sql"
+        ],
+        "resumed": false,
+        "observed_processes": 22,
+        "sleep_seen": true,
+        "restored": true,
+        "listener_closed": true,
+        "live_remaining": 0,
+        "calls": 1,
+        "denied": 0,
+        "confirmed": false,
+        "streak": 0,
+        "retries": 0,
+        "peak": 0,
+        "relays_removed": 2
+      },
+      {
+        "mode": "deadline",
+        "reason": "deadline",
+        "seconds": 5.082,
+        "accepted": [
+          "sql"
+        ],
+        "resumed": false,
+        "observed_processes": 22,
+        "sleep_seen": true,
+        "restored": true,
+        "listener_closed": true,
+        "live_remaining": 0,
+        "calls": 1,
+        "denied": 0,
+        "confirmed": false,
+        "streak": 0,
+        "retries": 0,
+        "peak": 0,
+        "relays_removed": 2
+      }
+    ]
+  ]
+}

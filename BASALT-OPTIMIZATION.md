@@ -2,6 +2,10 @@
 
 ## Estado vigente · 31 de diciembre de 2026
 
+**4I en CPU.** 38/38 pruebas y dos series completas de cinco ventanas sintéticas. Se interrumpió el cliente tras tres reintentos y se reanudó desde SQL con un fallo transitorio. [Resultados](scripts/basalt-lab/results/2026-12-31/batchtask-4i.json) y cierre al final. No hay evaluación de Mistral en Batchtask ni autorización GPU vigente.
+
+## Historial de 4H
+
 **4H en CPU.** 31/31 pruebas. Claude Code 2.1.358 completó una escritura con respuestas sintéticas. Ante un 401 persistente reintentó hasta agotar el plazo. El supervisor solo dispone de infraestructura simulada. [Resultados](scripts/basalt-lab/results/2026-12-31/batchtask-4h.json) y cierre de 4H al final. Sin mediciones de Mistral en Batchtask ni autorización GPU vigente.
 
 ## Historial de 4G
@@ -976,3 +980,29 @@ En la ejecución positiva registrada hubo cinco eventos, sin errores de herramie
 1. Integrar el cliente sintético como hijo del supervisor con dobles. Probar cancelación durante una herramienta, plazo, pérdida de servicio, señales y limpieza del árbol y del relé. Verificar que un fallo impide el cierre y que la reanudación conserva solo etapas aceptadas.
 2. Probar un límite externo de reintentos consecutivos con errores persistentes y transitorios. Los contadores actuales se consolidan al terminar el proceso. Para cortar antes se necesita observación en curso. No confundir un reintento con un 401 confirmado. Versionar por separado cualquier cambio del protocolo.
 3. Preparar la normalización de inspecciones con muestras ficticias y probar exclusión mutua, propiedad efectiva del puerto y recuperación independiente ante caída del supervisor. Antes de inferencia presentar duración, límites y restauración y solicitar autorización nueva. Calificar solo tras restauración verificada y con revisión independiente.
+
+## 4I · Supervisión del cliente real sobre respuestas sintéticas · 31 de diciembre de 2026
+
+**Alcance y reproducción.** [Instrucciones](scripts/basalt-lab/batchtask/README.md) y [dos series finales con huellas](scripts/basalt-lab/results/2026-12-31/batchtask-4i.json). Solo CPU. Se comprobaron las huellas de 4G y de los tres archivos de 4H. Sin consultar GPU, producción, Docker o servicios externos. La sonda y el observador se inyectan en memoria en un proceso de ensayo separado. El estado permanece marcado como simulado.
+
+**Medido.** 38/38 pruebas en 34,937 s. Además, dos repeticiones de cinco ventanas con Claude Code 2.1.358. Tiempos de pared de la ventana simulada, incluida la comprobación de huellas del hijo y la recuperación. El primer prototipo sin esa segunda comprobación tardó 2,635 s en cortar los reintentos. Se conservan por separado las medidas finales comparables.
+
+| Escenario | Serie 1 | Serie 2 | Estado comprobado en ambas |
+|---|---:|---:|---|
+| 401 persistente | 3,975 s | 3,925 s | Tres rechazos y tres reintentos, cancelación, solo SQL aceptado |
+| Reanudación con un 401 transitorio | 5,233 s | 5,352 s | Escritura y confirmación, cuatro etapas aceptadas, SQL intacto sin repetir |
+| SIGTERM al hijo | 2,215 s | 2,225 s | Herramienta en curso interrumpida, solo SQL |
+| Pérdida de salud inyectada | 2,216 s | 2,214 s | Herramienta en curso interrumpida, solo SQL |
+| Límite de 5 s | 5,155 s | 5,082 s | Herramienta en curso interrumpida, solo SQL |
+
+**Evidencia.** integrated.py ejecuta infrastructure.window con un doble y un hijo real. Watch observa en memoria la salida de telemetry.Client. El supervisor consulta los contadores aproximadamente cada 40 ms mientras espera. Elegimos como hipótesis de trabajo tres eventos api_retry seguidos sin progreso del asistente. Los 401 se conocen por el servidor sintético. El contador del cliente por sí solo no permite conocer la causa. El límite evitó esperar al plazo global en el caso persistente y toleró un fallo aislado. Falta calibrarlo ante errores transitorios más prolongados. No activar en producción.
+
+El cliente ejecutó una escritura de prueba o sleep 30 antes de la implementación de C++. El simulador generó los archivos de las cuatro etapas y se aplicaron los controles públicos. Se comprobó la secuencia de intentos, la huella de SQL y el descarte de la etapa incompleta. Los diez puertos temporales rechazaron conexiones al terminar, se retiraron los 24 directorios de relé y no quedó vivo ningún PID observado. El muestreo de /proc puede omitir procesos breves. No hubo inferencia, calificación privada ni medición de tokens o calidad.
+
+**Recuperación y límites.** observations.normalize contrasta inspecciones ficticias, montajes, enlaces declarados y efectivos y propietarios de puertos aportados por el ensayo. Se rechazaron propietarios ajenos, ambiguos y escuchas adicionales. En test_guardian el padre mantuvo un bloqueo exclusivo, el segundo proceso comprobó la contención y terminó abruptamente con código 73 tras la parada del servidor temporal y el arranque ficticio del laboratorio. El padre recuperó el mismo puerto y comprobó la identidad HTTP y autenticación. La prueba de caída fue independiente del cliente. El bloqueo requiere una ruta común estable. No se demostró propiedad de puertos reales de Docker ni recuperación de producción.
+
+### Continuación propuesta · 4J en CPU
+
+1. Unir la recuperación independiente y el ensayo integrado. Provocar caída del supervisor mientras la herramienta y el relé siguen activos. Comprobar limpieza incluso sin finally del supervisor y exclusión entre dos intentos con una misma ruta privada.
+2. Inyectar dos y tres fallos transitorios consecutivos y respuestas lentas para medir falsos cortes. Mantener el límite fuera del lanzador congelado. Decidir con esos resultados si conservarlo.
+3. Preparar el procedimiento de una primera ventana de referencia con límites de duración y recuperación. Antes de inferencia solicitar autorización explícita nueva. Evaluar solo una entrega real cerrada tras verificar la restauración y conservar la revisión independiente de calidad.

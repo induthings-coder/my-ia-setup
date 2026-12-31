@@ -190,3 +190,19 @@ El último comando exige el cliente congelado y solo usa la parte pública. Crea
 [infrastructure.py](infrastructure.py) contiene la política sin adaptador de host. [test_infrastructure.py](test_infrastructure.py) inyecta observaciones y fallos en memoria. Las rutas con ~ representan fuentes normalizadas. Un adaptador futuro deberá resolverlas, validar fuentes reales, identidad y propiedad antes de actuar, garantizar exclusión mutua, tomar muestras cada segundo, acotar cada llamada, gestionar señales y comprobar el cierre del hijo. La limpieza por propietario debe ser idempotente incluso tras una creación parcial. Un fallo de recuperación invalida la ventana. Nunca calificar antes de verificar la restauración.
 
 [Resultados agregados](../results/2026-12-31/batchtask-4h.json). Ambos ensayos son independientes. No hay un supervisor operativo para producción ni autorización de inferencia.
+
+## 4I · Cliente supervisado y recuperación en CPU
+
+Desde este directorio, con los mismos requisitos locales de 4H y sin argumentos adicionales, ejecutar lo siguiente.
+
+```bash
+python3 -B freeze.py
+nice -n 16 python3 -B -m unittest test_package test_launch test_supervise test_infrastructure test_integrated
+nice -n 16 python3 -B integrated.py
+```
+
+[El ensayo](integrated.py) usa un directorio temporal privado por escenario. Emite una línea JSON agregada por ventana. Exigir salida cero del conjunto, porque también verifica la secuencia de intentos tras la reanudación. El hijo usa el flujo simulado de launch.py con sustituciones en memoria del endpoint, agente y observador. Claude Code participa en una sonda previa a la implementación C++. La API sintética pide escribir un marcador o ejecutar sleep 30 en Bubblewrap. El simulador produce los archivos de las cuatro etapas y se aplican los controles públicos. No pasar claves, carpetas ni puertos. No evaluar estos archivos con finish.py.
+
+La política de 4I corta al observar tres eventos api_retry consecutivos sin evento de asistente válido entre ellos. Los 401 se cuentan por separado en el servidor sintético. Se exige éxito tras un fallo transitorio. Se prueban SIGTERM al hijo, pérdida de salud inyectada y límite de cinco segundos mientras se observa la herramienta. Los demás escenarios disponen de 25 segundos por ventana. La verificación de huellas del hijo consume parte de ese tiempo. El muestreo de procesos Linux puede omitir procesos breves.
+
+[observations.py](observations.py) recibe datos ficticios de un contenedor en ejecución, con rutas normalizadas y propietarios de puertos aportados por el llamador. El bloqueo flock protege solo a participantes que utilicen el mismo archivo. Aquí se limita al directorio del ensayo. [test_integrated.py](test_integrated.py) incluye una prueba separada de recuperación del servidor HTTP temporal por el padre tras la salida abrupta del controlador. No hay acceso a Docker, servicios del sistema ni GPU. Ver [resultados](../results/2026-12-31/batchtask-4i.json).
