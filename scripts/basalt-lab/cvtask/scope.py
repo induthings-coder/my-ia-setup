@@ -1,10 +1,13 @@
-"""Compare a cvtask tree with its original sha256sum manifest, independent of locale."""
+"""Compare a relay tree with its original sha256sum manifest, independent of locale."""
 import hashlib
+import re
 from pathlib import Path
 import stat
 import sys
 
-ALLOWED = {'vsx/segment.py', 'tests/test_segment.py', 'PROGRESS.md', 'REVIEW.md'}
+NOTES = r'PROGRESS\.md|REVIEW\.md'
+ALLOWED = {'cvtask': re.compile(r'vsx/segment\.py|tests/test_segment\.py|' + NOTES),
+           'long24': re.compile(r'(vsx|tests)/insight/.*\.py|' + NOTES)}
 
 
 def changes(work, manifest):
@@ -35,5 +38,6 @@ def changes(work, manifest):
 if __name__ == '__main__':
     delta = changes(Path(sys.argv[1]), Path(sys.argv[2]))
     if sys.argv[3] == 'gate':
-        delta -= ALLOWED
+        allowed = ALLOWED[sys.argv[4] if len(sys.argv) > 4 else 'cvtask']
+        delta = {name for name in delta if not allowed.fullmatch(name)}
     print(' '.join(sorted(delta)))

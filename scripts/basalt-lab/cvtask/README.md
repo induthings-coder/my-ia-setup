@@ -219,3 +219,19 @@ Usar el paquete original. Una nueva exportación cambia el orden. Ver el [acta a
 al cruce](../results/2026-12-31/revision-ciega-4g.md) y el diagnóstico de 4G en el
 documento principal. Las sondas son posteriores a la evaluación original y no se
 añadieron a la generación ni al conjunto de 49 casos.
+
+## Plan original 4C y 4D · validación concurrente y long24
+
+`run_cvtask.sh` ejecuta a la vez los grupos `core` y `data` de cada validación. Cada grupo conserva su salida, su código
+y su fila en `checks.tsv`, y una interrupción termina ambos. Los tiempos de `checks.tsv` ahora se solapan, no se suman.
+
+`TASK=long24` cambia la tarea a 24 pasos con una revisión cada 6 y un corrector si hay defectos (`task_long24.sh`). Las
+indicaciones a los agentes son las de `run_cc.sh`. El grupo `data` se ejecuta solo al calificar, porque los pasos no
+pueden modificar nada de lo que lee. `grade.sh` detecta la tarea y usa sus 65 casos ocultos.
+
+```bash
+python3 -B -m unittest -v test_long24                 # CPU, con agentes y servicios simulados
+TASK=long24 WINDOW_LIMIT_MIN=180 bash window_cvtask.sh --authorised-gpu-window   # requiere autorización nueva
+```
+
+`window_lib.sh` contiene la parada, el motor de laboratorio y la restauración, compartidos con `../spec4e/`.

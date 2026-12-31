@@ -10,13 +10,16 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 R=$(realpath "$1"); W=$R/work; G=$R/grade
 PY=${PY:-$HOME/miniconda/envs/vision-ad/bin/python}; PYENV=$(dirname "$(dirname "$PY")")
 P=$HOME/strata-poc/bench-private/cvtask
+TASK=cvtask; [[ -f $R/logs/task ]] && TASK=$(cat "$R/logs/task")
+OWN=tests/test_segment.py
+if [[ $TASK == long24 ]]; then P=$HOME/strata-poc/bench-private/long24; OWN=tests/insight; FUZZ=0; fi
 HIDDEN=${HIDDEN:-$P/test_hidden.py}; FUZZDIR=${FUZZDIR:-$P/fuzz-2026-12-19}; FUZZ=${FUZZ:-1}; SUITE=${SUITE:-1}
 source "$HERE/validation.sh" || exit 3
 [ -f "$R/run-id" ] && [ -d "$W" ] || { echo "not a cvtask run folder: $R" >&2; exit 2; }
 [ -e "$G" ] && { echo "already graded: $G (move it away to grade again)" >&2; exit 3; }
 if [[ $SUITE == 1 ]]; then check_datasets || exit 4; fi
 changed=$(python3 -I "$HERE/scope.py" "$W" "$R/logs/base.sha256" grade) || exit 5
-extra=$(python3 -I "$HERE/scope.py" "$W" "$R/logs/base.sha256" gate) || exit 5
+extra=$(python3 -I "$HERE/scope.py" "$W" "$R/logs/base.sha256" gate "$TASK") || exit 5
 [[ -z $extra ]] || { echo "Refusing to grade modified harness files" >&2; exit 5; }
 mkdir -m 700 "$G" || exit 3
 grade_pytest() {
@@ -51,12 +54,13 @@ declare -A J
 
 # 1. hidden suite: only vsx/ and the hidden file, as RUBRIC.md says
 mkdir "$G/hidden"; cp -r "$W/vsx" "$G/hidden/"; cp "$HIDDEN" "$G/hidden/test_hidden.py"
+[[ $TASK == long24 ]] && cp -r "$P/ref" "$G/hidden/ref"   # the hidden cases compare with the reference
 t=$(now); grade_pytest "$G/hidden" private hidden -rf test_hidden.py > "$G/hidden.txt" 2>&1; J[hidden_rc]=$?
 read -r a b c d < <(counts "$G/hidden.xml"); J[hidden_passed]=$a; J[hidden_failed]=$b; J[hidden_failing]=${d//,/ }; J[hidden_s]=$(python3 -I -c "import time;print(round(time.time()-$t,1))")
 
 # 2. own tests and 3. the repo's existing suite, on a copy of the workspace
 cp -a "$W" "$G/repo"
-t=$(now); grade_pytest "$G/repo" private own tests/test_segment.py > "$G/own.txt" 2>&1; J[own_rc]=$?
+t=$(now); grade_pytest "$G/repo" private own "$OWN" > "$G/own.txt" 2>&1; J[own_rc]=$?
 read -r a b c d < <(counts "$G/own.xml"); J[own_passed]=$a; J[own_failed]=$b; J[own_s]=$(python3 -I -c "import time;print(round(time.time()-$t,1))")
 if [ "$SUITE" = 1 ]; then
   t=$(now)

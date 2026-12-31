@@ -14,7 +14,7 @@
 #
 # usage: run_cvtask.sh <new run folder>      or      run_cvtask.sh --resume <run folder>
 # env:   LAB_KEY_FILE (required)  LAB_PORT=18080  MODEL=mistral5-nano  TRIES=3  WINDOW=150000  MAXOUT=32000
-#        AGENT_TIMEOUT=2700  STEPS=6  CLAUDE_BIN  PY  VISION_AD  SPEC  PLAN
+#        AGENT_TIMEOUT=2700  STEPS=6  CLAUDE_BIN  PY  VISION_AD  SPEC  PLAN  TASK=cvtask|long24 (see task_long24.sh)
 set -u -o pipefail
 umask 077
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -23,14 +23,23 @@ RESUME=0; [ "${1:-}" = --resume ] && { RESUME=1; shift; }
 [ $# = 1 ] || { echo "usage: run_cvtask.sh [--resume] <run folder>" >&2; exit 2; }
 R=$(realpath -m "$1")
 LAB_PORT=${LAB_PORT:-18080}; MODEL=${MODEL:-mistral5-nano}; TRIES=${TRIES:-3}; WINDOW=${WINDOW:-150000}; MAXOUT=${MAXOUT:-32000}
-AGENT_TIMEOUT=${AGENT_TIMEOUT:-2700}; STEPS=${STEPS:-6}
+AGENT_TIMEOUT=${AGENT_TIMEOUT:-2700}; TASK=${TASK:-cvtask}
 CLAUDE_BIN=$(realpath "${CLAUDE_BIN:-$HOME/.local/bin/claude}")
 PY=${PY:-$HOME/miniconda/envs/vision-ad/bin/python}; PYENV=$(dirname "$(dirname "$PY")")
 VISION_AD=${VISION_AD:-$HOME/projects/vision-ad}; BENCH=$HOME/strata-poc/bench
-SPEC=${SPEC:-$BENCH/cvtask/SPEC.md}; PLAN=${PLAN:-$BENCH/cvtask/plan-opus2/PLAN.md}
 API=http://127.0.0.1:$LAB_PORT
 W=$R/work; L=$R/logs; B=$R/base; C=$R/ckpt; S=$R/sock
-TT=tests/test_segment.py
+case "$TASK" in
+  cvtask)
+    STEPS=${STEPS:-6}; REV=0
+    SPEC=${SPEC:-$BENCH/cvtask/SPEC.md}; PLAN=${PLAN:-$BENCH/cvtask/plan-opus2/PLAN.md}
+    TT=tests/test_segment.py; LEDGER=$TT; GATE_GROUPS=(core data)
+    DOCS="SPEC.md is the contract and PLAN.md the plan (one '## Step N' per engineer)"
+    task_files() { : > "$W/vsx/segment.py"; : > "$W/$TT"; }
+    task_save() { mkdir -p "$1/vsx" "$1/tests"; cp -p vsx/segment.py "$1/vsx/"; cp -p "$TT" "$1/tests/"; } ;;
+  long24) source "$HERE/task_long24.sh" || exit 3 ;;
+  *) echo "run_cvtask: unknown TASK $TASK" >&2; exit 2 ;;
+esac
 
 die() { echo "run_cvtask: $*" >&2; [ -d "$L" ] && echo "=== ABORT: $* $(date '+%F %T')" >> "$L/run.log"; exit "${2:-1}"; }
 
@@ -42,7 +51,7 @@ case "$R/" in
   "$HOME/strata-poc/"*|"$HOME/projects/"*|"$HOME/.claude"*|"$HOME/.config/"*|"$HERE/"*) die "run folder must be outside the research repo, strata-poc, projects and config folders" 3;;
 esac
 [ -d "$(dirname "$R")" ] || die "parent of the run folder does not exist" 3
-for f in "$CLAUDE_BIN" "$PY" "$SPEC" "$PLAN" "$BENCH/handoff/ledger.py"; do [ -e "$f" ] || die "missing $f" 3; done
+for f in "$CLAUDE_BIN" "$PY" "$SPEC" ${PLAN:+"$PLAN"} "$BENCH/handoff/ledger.py"; do [ -e "$f" ] || die "missing $f" 3; done
 command -v bwrap >/dev/null || die "bubblewrap is not installed" 3
 check_datasets || die "data suite unavailable" 3
 if [ $RESUME = 0 ]; then
@@ -60,6 +69,7 @@ check() { local s i; for i in 1 2 3; do s=$(served); [ "$s" = "$MODEL" ] && retu
 
 # ---------------------------------------------------------------- workspace
 variant=${CVTASK_4D:-legacy}
+[[ $TASK == cvtask || $variant == legacy ]] || die "CVTASK_4D is only for cvtask" 4
 case "$variant" in
   legacy) ;;
   control|owners) source "$HERE/phase4d.sh" || exit 4 ;;
@@ -69,16 +79,26 @@ if [[ $RESUME == 1 ]]; then
   saved=legacy
   if [[ -f $L/variant ]]; then saved=$(cat "$L/variant"); fi
   [[ $variant == "$saved" ]] || die "protocol changed during resume" 4
+  saved=cvtask; [[ -f $L/task ]] && saved=$(cat "$L/task")
+  [[ $TASK == "$saved" ]] || die "task changed during resume" 4
 fi
 manifest() { (cd "$1" && find . -type f ! -path '*/__pycache__/*' ! -path './.pytest_cache/*' ! -name .owed -print0 |
               LC_ALL=C sort -z | xargs -0 -r sha256sum); }
+rebuild() {  # work/ = pristine base + last accepted checkpoint. Only inside this run folder.
+  last=$(tail -1 "$L/done.txt" 2>/dev/null)
+  [ "$W" = "$R/work" ] || die "unexpected workspace path" 4
+  cd "$R" || die "no run folder" 4
+  rm -rf -- "$W"; cp -a "$B" "$W"; chmod -R u+w "$W"
+  [ -n "$last" ] && cp -a "$C/$last/." "$W/"
+  cd "$W" || die "no workspace" 4
+}
 if [ $RESUME = 0 ]; then
   mkdir -m 700 "$R" && mkdir -m 700 "$L" "$C" "$S" "$L/cfg" || die "cannot create $R" 4
   python3 -I -c 'import secrets;print(secrets.token_hex(8))' > "$R/run-id"
   mkdir "$W"; git -C "$VISION_AD" archive HEAD | tar -x -C "$W" || die "cannot copy vision-ad" 5
   echo "vision_ad_commit=$(git -C "$VISION_AD" rev-parse HEAD) dirty_files=$(git -C "$VISION_AD" status --porcelain | wc -l)" > "$L/sources.txt"
-  sha256sum "$SPEC" "$PLAN" | sed "s#$HOME#~#" >> "$L/sources.txt"
-  cp "$SPEC" "$W/SPEC.md"; cp "$PLAN" "$W/PLAN.md"; : > "$W/vsx/segment.py"; : > "$W/$TT"
+  sha256sum "$SPEC" ${PLAN:+"$PLAN"} | sed "s#$HOME#~#" >> "$L/sources.txt"
+  cp "$SPEC" "$W/SPEC.md"; [ -z "$PLAN" ] || cp "$PLAN" "$W/PLAN.md"; task_files; echo "$TASK" > "$L/task"
   if [[ $variant != legacy ]]; then
     contract4d >> "$W/SPEC.md" || exit 4
     printf '%s\n' "$variant" > "$L/variant" || exit 4
@@ -90,13 +110,9 @@ if [ $RESUME = 0 ]; then
   chmod -R u+rwX,go-rwx "$W"; chmod 700 "$W/t"
   cp -a "$W" "$B"; chmod -R a-w "$B"; manifest "$W" > "$L/base.sha256"
   printf 'phase\trc\tsecs\tgate\tstats\n' > "$L/coord.tsv"; printf 'phase\tstart\tend\n' > "$L/phases.tsv"; : > "$L/done.txt"
-  log "new cvtask run $(cat "$R/run-id") with $MODEL on $LAB_PORT"
+  log "new $TASK run $(cat "$R/run-id") with $MODEL on $LAB_PORT"
 else
-  # Rebuild work/ = pristine base + last accepted checkpoint. Only inside this run folder.
-  last=$(tail -1 "$L/done.txt" 2>/dev/null)
-  [ "$W" = "$R/work" ] || die "unexpected workspace path" 4
-  rm -rf -- "$W"; cp -a "$B" "$W"; chmod -R u+w "$W"
-  [ -n "$last" ] && cp -a "$C/$last/." "$W/"
+  rebuild
   log "RESUME after ${last:-nothing}"
 fi
 check
@@ -112,7 +128,10 @@ trap on_exit EXIT
 interrupted() {  # stop the running agent (timeout passes TERM to bubblewrap, which takes the sandbox down), keep state
   trap '' INT TERM; local p; p=$(cat "$L/agent.pid" 2>/dev/null)
   if [ -n "$p" ]; then kill -TERM "$p" 2>/dev/null; for _ in $(seq 50); do kill -0 "$p" 2>/dev/null || break; sleep 0.2; done; kill -KILL "$p" 2>/dev/null; fi
+  for p in ${GATE_PIDS[@]+"${GATE_PIDS[@]}"}; do kill_tree "$p"; done
   rm -f "$L/agent.pid"; echo "=== INTERRUPTED (the phase in progress is not saved) $(date '+%F %T')" >> "$L/run.log"; touch "$L/interrupted"; exit 130; }
+kill_tree() { local c; for c in $(pgrep -P "$1"); do kill_tree "$c"; done; kill -KILL "$1" 2>/dev/null; }
+GATE_PIDS=()
 trap interrupted INT TERM
 start_relay
 
@@ -155,9 +174,9 @@ clean_tree() {
   bad=$(find "$W" \( ! -type f ! -type d -o -type f -links +1 \) -print -quit) || return 1
   [[ -z $bad ]]
 }
-owed() { python3 -I "$BENCH/handoff/ledger.py" owed .owed PROGRESS.md "$TT" "$@"; }
-scope() { python3 -I "$HERE/scope.py" "$W" "$L/base.sha256" gate; }
-COMMON="You are one engineer in a relay; nobody will answer questions, so finish the work in this session. SPEC.md is the contract and PLAN.md the plan (one '## Step N' per engineer). The scope is approved: where CLAUDE.md calls it out of scope, SPEC.md wins. PROGRESS.md is the hand-off from earlier engineers. Run tests with ./t (all) or ./t <pytest arguments>; other shell commands are blocked, so try things out in a test. Do not touch other files, do not commit. If a test contradicts SPEC.md the test is wrong: fix the test, not the code."
+owed() { python3 -I "$BENCH/handoff/ledger.py" owed .owed PROGRESS.md "$LEDGER" "$@"; }
+scope() { python3 -I "$HERE/scope.py" "$W" "$L/base.sha256" gate "$TASK"; }
+COMMON="You are one engineer in a relay; nobody will answer questions, so finish the work in this session. $DOCS. The scope is approved: where CLAUDE.md calls it out of scope, SPEC.md wins. PROGRESS.md is the hand-off from earlier engineers. Run tests with ./t (all) or ./t <pytest arguments>; other shell commands are blocked, so try things out in a test. Do not touch other files, do not commit. If a test contradicts SPEC.md the test is wrong: fix the test, not the code."
 agent() {  # name prompt
   check
   local label=$1 t0 cfg o suffix=0
@@ -188,20 +207,28 @@ gate() {  # count before, heading that must exist, 1 = must add tests
   GATE=; local x rc part
   [ "$RC" = 0 ] || GATE+="agent failed ($RC). "
   x=$(timed scope scope) || die "scope check failed" 7; [ -n "$x" ] && GATE+="files outside your scope were changed: $x. "
-  local extra=$x
+  local extra=$x; local -a parts=() pids=() rcs=()
   TEST_DETAIL=
-  for part in core data; do
+  # The groups share nothing writable, so they run at the same time (phase 4C of the original plan: 29 s -> 19 s).
+  # Each one keeps its own output, exit code and row in checks.tsv; `wait` collects every code before the verdict.
+  for part in "${GATE_GROUPS[@]}"; do
+    [[ $part == data && -n $extra ]] && continue
+    parts+=("$part")
     if [[ $part == core ]]; then
-      x=$(timed core gate_pytest private --tb=short "${CORE_TESTS[@]}" 2>&1); rc=$?
-    elif [[ -n $extra ]]; then
-      continue
+      timed core gate_pytest private --tb=short "${CORE_TESTS[@]}" > "$L/gate.core.out" 2>&1 &
     else
-      x=$(timed data gate_pytest data --tb=short "${DATA_TESTS[@]}" 2>&1); rc=$?
+      timed data gate_pytest data --tb=short "${DATA_TESTS[@]}" > "$L/gate.data.out" 2>&1 &
     fi
+    pids+=($!); GATE_PIDS+=($!)
+  done
+  for x in "${pids[@]}"; do wait "$x"; rcs+=($?); done
+  GATE_PIDS=()
+  for x in "${!parts[@]}"; do
+    part=${parts[x]}; rc=${rcs[x]}
     if (( rc != 0 )); then
       GATE+="tests fail ($part, rc=$rc). "
       [[ $part == data ]] && continue
-      TEST_DETAIL+="$(printf '%s\n' "$x" | tail -40 | cut -c1-200)"
+      TEST_DETAIL+="$(tail -40 "$L/gate.$part.out" | cut -c1-200)"
     fi
   done
   grep -qiE "^#+ *$2\b" PROGRESS.md || GATE+="PROGRESS.md has no '## $2' entry. "
@@ -216,8 +243,9 @@ gate() {  # count before, heading that must exist, 1 = must add tests
 }
 rec() { printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$RC" "$SECS" "${GATE:-ok}" "$STATS" >> "$L/coord.tsv"; log "$1 rc=$RC ${SECS}s gate=${GATE:-ok} $NTESTS tests"; }
 save() {  # checkpoint of the files the relay may change, then mark the phase done
-  local d=$C/$1; rm -rf -- "$d"; mkdir -p "$d/vsx" "$d/tests"
-  cp -p vsx/segment.py "$d/vsx/"; cp -p "$TT" "$d/tests/"; cp -p PROGRESS.md "$d/"; [ -f .owed ] && cp -p .owed "$d/"
+  local d=$C/$1; rm -rf -- "$d"; mkdir -p "$d"
+  task_save "$d" || die "checkpoint failed" 7
+  cp -p PROGRESS.md "$d/"; [ -f .owed ] && cp -p .owed "$d/"
   [ -f REVIEW.md ] && cp -p REVIEW.md "$d/"; echo "$1" >> "$L/done.txt"
 }
 phase() {  # id heading must-add prompt
@@ -246,6 +274,7 @@ for n in $(seq 1 "$STEPS"); do
   assignment=
   if [[ $variant == owners ]]; then assignment=" $(ownership4d "$n")"; fi
   phase "s$n" "Step $n" 1 "You are ENGINEER $n. Do ONLY Step $n.$assignment Read PROGRESS.md, then SPEC.md (your step and what it depends on), then the code you build on. Implement it, with tests whose expected values you work out by hand from SPEC.md, including invalid input. Run ./t until everything passes. Then append '## Step $n' to PROGRESS.md: what exists now, decisions, known gaps, test names in backticks (only ones that exist)."
+  if (( REV > 0 && n % REV == 0 )); then review $((n/REV)) $((n-REV+1)) "$n"; fi
 done
 log "last suite count: ${NTESTS:-unchanged}"
 log "rejected agent runs: $(awk -F'\t' 'NR>1 && ($2!=0||$4!="ok")' "$L/coord.tsv" | wc -l) of $(($(wc -l < "$L/coord.tsv")-1))"
