@@ -189,3 +189,19 @@ compare_gates.sh runs the two actual suites in separate read-only namespaces on 
 workspace. It compares all test names and rejects skips, errors and failures. The order is
 serial, concurrent, concurrent, serial. No active relay calls this experiment. Keep the scope
 check before any data access and keep the data mounts restricted to the data group.
+
+## 4F · paquete para revisión independiente de 4D
+
+```bash
+python3 -IB blind4d.py ~/basalt-cvtask-runs/blind-4d-cpu-4f
+```
+
+El comando ya se ejecutó y requiere una ruta nueva para otra copia. Solo el subdirectorio
+`review/` se destina a un revisor sin contexto previo. Su hermano private-map.json
+permanece con el coordinador. No montar el resto del árbol, documentación de resultados,
+pruebas privadas ni historial. El paquete contiene los archivos de implementación y
+pruebas cotejados con el sexto punto de control, tiling.py de apoyo, contrato y criterios
+B1–B5. Se neutralizaron la ruta del intérprete del contrato, una mención a la guía de
+proyecto en el comentario de tiling.py y las marcas de modificación. No se modificaron
+las soluciones ni se distribuyó el paquete. Anotar las deducciones del revisor antes
+de revelar la correspondencia y combinar con las medidas externas.

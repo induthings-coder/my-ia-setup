@@ -109,6 +109,8 @@ if __name__ == '__main__':
     parser.add_argument('candidate',type=Path)
     parser.add_argument('--public',action='store_true')
     args = parser.parse_args()
+    if not args.public and (args.candidate.resolve().parent/'state.json').exists():
+        parser.error('use finish.py for managed runs')
     suites = cases(args.public)
     report = grade(args.candidate,suites)
     print(json.dumps(report,indent=2))

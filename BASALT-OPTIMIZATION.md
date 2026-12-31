@@ -2,6 +2,10 @@
 
 ## Estado vigente · 31 de diciembre de 2026
 
+**4F en CPU.** Lanzador de Batchtask verificado con un agente simulado, ocho pruebas aprobadas y calibración de la referencia de 4E reproducida. Sin uso de la GPU ni cambios en producción. [Registro del simulador](scripts/basalt-lab/results/2026-12-31/batchtask-4f.json) e [instrucciones](scripts/basalt-lab/batchtask/README.md). Pendientes la revisión independiente de 4D y la medición del modelo real. Ver 4F al final.
+
+## Historial de 4E
+
 **4E en CPU.** Revisión local de las cuatro entregas de 4D, ensayo de validación concurrente y [Batchtask v1](scripts/basalt-lab/batchtask/README.md) calibrado con una referencia CPU. La batería privada tiene 437 casos. El modelo aún no ha ejecutado esta tarea. Ver el registro de 4E al final. No hubo ventanas GPU ni intervenciones en producción.
 
 ## Historial de 4C
@@ -856,3 +860,38 @@ La primera calibración de 413 casos solo detectó el fallo de precisión en uno
 1. Revisión externa ciega de 4D. Entregar únicamente código y pruebas anonimizados, especificación 4D y rúbrica. No mostrar tiempos, etiquetas de variante ni este informe.
 2. En CPU, adaptar el lanzador de agentes al paquete público de Batchtask, probarlo con un agente simulado y verificar aislamiento, compilación, errores, límites, interrupción y ausencia de pistas privadas. Fijar antes de medir la revisión de arquitectura y pruebas propias.
 3. Reservar la batería privada para entregas cerradas. Para comparar cambios de motor, medir primero una referencia y usar conjuntos nuevos para optimización. Requerir autorización nueva antes de cualquier ventana GPU.
+
+## Fase 4F · Lanzador de Batchtask en CPU · 31 de diciembre de 2026
+
+**Alcance.** Base 1e7f279. Sin GPU, modelo, servicio de inferencia ni cambios de producción. Se usaron procesos locales aislados con Bubblewrap y CPU. La red del simulador se limita a loopback dentro de su espacio y un relé Unix hacia un servidor HTTP ficticio del host en puerto efímero. No se accedió a los puertos de producción ni a un contenedor experimental.
+
+### Protocolo fijado antes de medir
+
+- [Rúbrica](scripts/basalt-lab/batchtask/RUBRIC.md) con veinte comprobaciones de medio punto. Se exige corrección funcional por componente y revisión del uso real de auxiliares, pruebas y arquitectura. La decisión de calidad queda separada de velocidad y tiempo total.
+- [launch.py](scripts/basalt-lab/batchtask/launch.py) crea una copia pública. Etapas SQL, C++20, TypeScript y Python. Cada etapa conserva los archivos de las anteriores. Solo integración puede corregir los cuatro. Los cambios se limitan además a tests/. Se comprueban alcance, tipos de archivo, tamaños, enlaces, huellas y presencia literal de la credencial efímera. Se bloquean ejecuciones simultáneas sobre la misma carpeta.
+- Las validaciones públicas se derivan del ejemplo y se repiten en las etapas posteriores. Compilación y ejecución en entornos independientes del agente, sin credencial, servidor ni montajes privados. Se exige tests/README.md y un tests/run.py ejecutable mediante Python. Un código de salida cero no acredita cobertura.
+- Cada intento parte del último árbol aceptado. Se descartan ediciones rechazadas. La actualización del estado es atómica. Se verifica la huella de los archivos del protocolo y del punto de control al reanudar. Por defecto, dos intentos por etapa y 900 s por agente. No hay un plazo global del supervisor en esta versión. Los registros de intento contienen únicamente etapa, resultado y tiempos.
+- [finish.py](scripts/basalt-lab/batchtask/finish.py) rechaza simulaciones, entregas abiertas, árboles alterados y evaluaciones repetidas. Genera una copia para la evaluación externa de una entrega real cerrada. La entrada directa de grade.py redirige al cierre para puntos de control gestionados. La separación se basa en permisos y estado local, sin pretender impedir que el propietario del equipo modifique sus archivos.
+
+### Verificación
+
+[Procedimiento CPU](scripts/basalt-lab/batchtask/README.md) y [mediciones](scripts/basalt-lab/results/2026-12-31/batchtask-4f.json). La primera invocación falló por una importación de sys ausente, corregida antes de las pruebas. La batería final pasó 8/8 en 23,137 s. Cubrió exportación pública, entorno sin GPU ni variables heredadas de prueba, límites de alcance y propiedad, enlaces simbólicos y duros, FIFO, credencial ficticia en una salida, error de agente, expiración del plazo, compilación defectuosa, respuesta inválida, fallo de pruebas propias, cambios de modo, bloqueo, interrupción SIGTERM, recuperación sin repetir SQL y detección de alteración del punto de control. El cierre positivo se verificó con juez ficticio y el rechazo de la simulación antes de cargar los casos privados.
+
+| Simulador, una ejecución limpia | Tiempo del intento con controles |
+|---|---:|
+| SQL | 0,359 s |
+| C++20 | 0,843 s |
+| TypeScript | 0,911 s |
+| Integración Python | 1,029 s |
+
+**Interpretación.** Las cuatro etapas se aceptaron al primer intento. El simulador devuelve respuestas preparadas para el ejemplo, por diseño. Es una prueba del protocolo. Estos tiempos no permiten estimar el rendimiento del modelo. Se repitió por separado la calibración de la referencia privada cerrada de 4E. Coincidieron huellas y recuentos públicos y privados (3/3 y 437/437), siete controles negativos y rechazo de la plantilla vacía. Ningún agente simulado recibió los casos privados.
+
+### Revisión pendiente de 4D
+
+[blind4d.py](scripts/basalt-lab/cvtask/blind4d.py) preparó localmente cuatro copias en orden aleatorio con el contrato común, los criterios de revisión B1–B5 y el módulo de apoyo. La primera verificación detectó el nombre de una guía en un comentario de tiling.py. Se neutralizó en las copias y se regeneró el paquete. Implementaciones y pruebas son idénticas a los puntos de control finales. El directorio ~/basalt-cvtask-runs/blind-4d-cpu-4f/review/ contiene 14 archivos y se mantiene aparte de la correspondencia privada. No se enviaron ficheros ni se obtuvo un dictamen independiente. Codex conoce la correspondencia histórica y no puede aportar esa independencia con otra lectura en esta sesión.
+
+### Siguiente paso propuesto · 4G
+
+1. Obtener la revisión independiente de 4D desde una sesión sin contexto previo usando solo review/. Registrar las deducciones antes de revelar los resultados. No cambiar las notas provisionales de 4E mientras siga pendiente.
+2. En CPU, adaptar supervisión y telemetría para Batchtask. Ensayar cancelación global y restauración simulada, medir uso de recursos, validar identidad del servidor antes de conectar y añadir contadores de cliente sin contenido. El modo de laboratorio real no se ha ejecutado. El lanzador por sí solo no arranca ni restaura servicios.
+3. Congelar el protocolo antes de la referencia real. Solo con autorización nueva para GPU, evaluar el modelo en una copia limpia y reservar los privados para después del cierre. No cambiar el motor ni la configuración de producción.

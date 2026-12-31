@@ -1,0 +1,39 @@
+{
+  "phase": "4F",
+  "mode": "CPU simulation only",
+  "protocol": "84449e37484038630bfd93fb43f55ea608414feb983df710fe20ad1bf2df0470",
+  "attempts": [
+    {
+      "step": "sql",
+      "result": "accepted",
+      "agent_s": 0.308,
+      "wall_s": 0.359
+    },
+    {
+      "step": "sweep",
+      "result": "accepted",
+      "agent_s": 0.308,
+      "wall_s": 0.843
+    },
+    {
+      "step": "summary",
+      "result": "accepted",
+      "agent_s": 0.258,
+      "wall_s": 0.911
+    },
+    {
+      "step": "report",
+      "result": "accepted",
+      "agent_s": 0.308,
+      "wall_s": 1.029
+    }
+  ],
+  "tests_passed": 8,
+  "model_run": false,
+  "private_grade": false,
+  "blind_review": {
+    "submissions": 4,
+    "packet_prepared": true,
+    "independent_review_completed": false
+  }
+}

@@ -62,3 +62,57 @@ Antes de ejecutar agentes, adaptar el lanzador en una copia, restringir el árbo
 cuatro archivos y tests/, dar acceso al mismo compilador y a Node, simular interrupciones
 y comprobar que no se filtran entradas privadas. El lanzador actual de cvtask está
 especializado en otro repositorio. Ningún comando de esta guía requiere el motor.
+
+## 4F · lanzamiento por etapas
+
+Desde este directorio, con Bubblewrap y permisos para espacios de usuario, solo CPU:
+
+```bash
+python3 -B -m unittest -v test_package test_launch
+scratch=$(mktemp -d)
+nice -n 16 python3 -B launch.py --simulate "$scratch/run"
+cat "$scratch/run/attempts.ndjson"
+```
+
+El simulador habla con un servidor HTTP ficticio de loopback en puerto efímero. El 18080
+que ve el proceso simulado está dentro de un espacio de red separado. No accede al motor.
+El cliente simulado está hecho a medida de los ejemplos públicos y se descarta para medir
+calidad. No entregar simulator.py al modelo. El comando requiere escoger un modo explícito.
+
+El orden es SQL, C++20, TypeScript e integración Python. El supervisor entrega la copia
+pública, tests/ y el trabajo aceptado previamente. El agente ve las herramientas, su
+binario y el relé. El contrato, esquema y ejemplos son inmutables por comparación de bytes.
+Se permite cambiar el archivo de la etapa y tests/. En integración se permiten los cuatro
+archivos para corregir incompatibilidades. Los controles de cada etapa se repiten en las
+posteriores. Los ejemplos de auxiliares se derivan de example.json. Los tests finales se
+lanzan como python3 tests/run.py con ./sweep compilado y la copia de solo lectura.
+
+El límite del agente es 900 s por intento, dos intentos por etapa. Se descartan los cambios
+rechazados. Los controles tienen plazos propios. El registro solo guarda etapa, resultado,
+tiempo del agente cuando concluye y tiempo total por intento. No incluye prompts, respuestas
+ni trazas de las herramientas. Los rechazos no se reenvían al agente. Los sufijos de los
+puntos de control son aleatorios. state.json se sustituye de forma atómica y conserva el
+último árbol aceptado con sus huellas. Un bloqueo impide dos coordinadores simultáneos.
+En caso de interrupción, usar el mismo comando con --resume y la misma carpeta.
+Una entrega cerrada no admite reanudación. Los tiempos de comprobación se solapan con el
+coste de copiar el árbol en la medida global. No comparar estos tiempos con cvtask.
+
+### Separación de la evaluación
+
+Para una futura ventana autorizada, el modo --authorised-lab-key requiere el archivo key
+de un directorio con sufijo .window, privado del usuario. Solo apunta al laboratorio en
+127.0.0.1:18080. Este lanzador no gestiona Docker, restauración, monitor de memoria ni
+autorización. La ruta de Claude Code no se ha probado con un motor real. No ejecutar
+ese modo sin ventana autorizada y supervisión externa. El comando anterior con --simulate
+es suficiente para repetir las comprobaciones de CPU.
+
+Para una entrega real cerrada, después de restaurar, ejecutar python3 -B finish.py RUTA_RUN.
+Valida protocolo, secuencia y huellas, genera una copia y guarda evaluation.json una sola vez.
+Nunca realimentar al agente con el resultado. grade.py se mantiene para referencias sin
+gestionar y muestras públicas. Estos controles separan las etapas del flujo normal. No
+constituyen autenticación frente al dueño local que pueda modificar el estado. No montar
+el directorio de ejecuciones ni este repositorio en el agente.
+
+Aplicar [la rúbrica fijada en 4F](RUBRIC.md) antes de comparar variantes. Revisar a mano
+que tests/run.py sea sustantivo, que se usen los tres auxiliares y que no haya respuestas
+precalculadas. Un código de salida cero en pruebas propias no demuestra estas condiciones.
