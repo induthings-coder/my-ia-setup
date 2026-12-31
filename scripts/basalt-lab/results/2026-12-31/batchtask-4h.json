@@ -1,0 +1,66 @@
+{
+  "phase": "4H",
+  "date": "2026-12-31",
+  "base_commit": "76755a3",
+  "cpu_only": true,
+  "protocol": "f55af5ad0aad11bae44d85defccc61f3367db7c0f30db2e5fb1053ea2fa0134f",
+  "sha256": {
+    "infrastructure.py": "e1e5c43208c215c8ee22d6fa502563877f72d6e5857a7680d597b99b664793a0",
+    "test_infrastructure.py": "1e0b6708df28e52c374098e6f059b69cb9f4f5ed4ab78bcba8b168fab018bcdc",
+    "client_rehearsal.py": "92394d1da60697566b957a72d18ee653fc11c8406837b74ea38dac568f32089b"
+  },
+  "infrastructure": "in-memory double",
+  "inference": false,
+  "production_access": false,
+  "unittest": {
+    "passed": 31,
+    "total": 31,
+    "seconds": 34.729,
+    "infrastructure_tests": 14
+  },
+  "cli": "2.1.358",
+  "api": "synthetic loopback",
+  "cases": [
+    {
+      "status": 200,
+      "deadline_s": 45,
+      "calls": 2,
+      "streams": 2,
+      "turns": 2,
+      "events": 5,
+      "tools": 1,
+      "tool_confirmed": true,
+      "tool_errors": 0,
+      "malformed": 0,
+      "api_retries": 0,
+      "first_assistant_s": 0.309,
+      "results": 1,
+      "success": true
+    },
+    {
+      "status": 401,
+      "deadline_s": 8,
+      "calls": 4,
+      "streams": 0,
+      "events": 5,
+      "tools": 0,
+      "api_retries": 4,
+      "results": 0,
+      "success": false,
+      "rejection": "timeout"
+    },
+    {
+      "status": 401,
+      "deadline_s": 45,
+      "calls": 7,
+      "streams": 0,
+      "events": 8,
+      "tools": 0,
+      "api_retries": 7,
+      "results": 0,
+      "success": false,
+      "rejection": "timeout",
+      "exploratory": true
+    }
+  ]
+}

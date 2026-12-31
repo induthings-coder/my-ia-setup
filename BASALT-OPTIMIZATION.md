@@ -2,6 +2,10 @@
 
 ## Estado vigente · 31 de diciembre de 2026
 
+**4H en CPU.** 31/31 pruebas. Claude Code 2.1.358 completó una escritura con respuestas sintéticas. Ante un 401 persistente reintentó hasta agotar el plazo. El supervisor solo dispone de infraestructura simulada. [Resultados](scripts/basalt-lab/results/2026-12-31/batchtask-4h.json) y cierre de 4H al final. Sin mediciones de Mistral en Batchtask ni autorización GPU vigente.
+
+## Historial de 4G
+
 **4G en CPU.** La revisión ciega independiente de 4D y las sondas posteriores corrigen el 10/10 provisional de 4E. Con la lectura estricta de la rúbrica, las cuatro entregas obtienen entre 6,5 y 8/10 pese al 49/49 original. Supervisión simulada de Batchtask verificada, 17/17 pruebas y protocolo congelado. Sin uso de GPU ni cambios en producción. Ver [acta](scripts/basalt-lab/results/2026-12-31/revision-ciega-4g.md), [ensayo](scripts/basalt-lab/results/2026-12-31/batchtask-4g.json) y diagnóstico final de 4G. Sin autorización GPU vigente.
 
 ## Historial de 4F
@@ -948,3 +952,27 @@ Los tres ensayos verificaron restauración simulada. La medición empieza al ter
 1. Mantener el núcleo de 4G congelado. Preparar y probar con dobles un supervisor de infraestructura que incluya verificación de imagen, contenedor, puerto, montajes, memoria, reserva y restauración en una salida de error. Asegurar la compatibilidad con el cliente real mediante un servidor de respuestas sintéticas y sin GPU.
 2. Antes de cualquier ensayo de inferencia, solicitar autorización explícita nueva con duración, límites y procedimiento de restauración. No usar supervise.py como gestor de producción. Evaluar la entrega cerrada solo después de restaurar.
 3. Medir calidad con la rúbrica de Batchtask y una revisión independiente. Considerar entradas numéricas extremas y API pública en la estrategia general de evaluación sin filtrar material reservado.
+
+## 4H · Cliente real con respuestas sintéticas y supervisor con dobles · 31 de diciembre de 2026
+
+**Alcance.** Solo CPU. Se comprobó el bloqueo 4G con freeze.py antes y después del desarrollo. Sin consultas a GPU, servicios, Docker o API de producción. Sin cambios en pesos, motor, configuración, juez, rúbrica ni lanzador congelado. [Procedimiento](scripts/basalt-lab/batchtask/README.md) y [agregados y huellas de 4H](scripts/basalt-lab/results/2026-12-31/batchtask-4h.json).
+
+**Medido.** 31/31 pruebas en 34,729 s, incluidas 14 de infraestructura. Aparte, client_rehearsal.py invocó launch.agent con Claude Code 2.1.358 en Bubblewrap, clave efímera y servidor local sintético. Se conservó únicamente telemetría agregada.
+
+| Messages | Límite | Peticiones | Reintentos del cliente | Resultado observado |
+|---|---:|---:|---:|---|
+| SSE correcto | 45 s | 2 | 0 | Dos turnos, una escritura verificada y confirmada, un resultado correcto |
+| 401 exploratorio | 45 s | 7 | 7 | Cancelación por plazo, cero resultados |
+| 401 repetido | 8 s | 4 | 4 | Cancelación por plazo, cero resultados |
+
+En la ejecución positiva registrada hubo cinco eventos, sin errores de herramienta ni líneas malformadas. Los 0,309 s al primer evento del asistente corresponden al cliente y al servidor sintético. No miden TTFT de Mistral. El primer control negativo esperaba un rechazo inmediato y falló esa expectativa. Se acortó el límite del ensayo y se verificó la cancelación, sin cambiar el límite de 4G. La comprobación de salud y modelos puede pasar mientras falla la autorización de Messages. No se puede asumir que el cliente terminará rápidamente.
+
+**Política simulada.** infrastructure.window toma como referencia scripts/mistral-create.sh y cvtask/window_cvtask.sh. Contrasta contenedor, imagen, huella de configuración, modelo, contexto 262144, reserva 2048 MiB, puertos y montajes. Exige ausencia de clientes y laboratorio libre antes de parar. Tras la parada ficticia exige más de 50000 MiB de RAM disponible. Inspecciona la copia antes del arranque y su identidad y salud durante la ejecución. Cancela ante cinco muestras consecutivas con RAM inferior a 1200 MiB o VRAM libre inferior a 700 MiB, lectura inválida, pérdida de identidad, plazo o fallo del hijo. El límite simulado de 2700 s incluye la transición inicial y excluye la recuperación. Se exige cierre válido y se intenta restaurar incluso si falla la limpieza. Se verificaron creación parcial, interrupción durante ejecución y limpieza, conservación de un laboratorio ajeno y rechazo de una restauración con identidad o configuración distintas.
+
+**Límites y decisión.** Los dos ensayos son independientes. No se probó la API real de Basalt, una entrega completa del cliente, la fidelidad de las observaciones del host ni la restauración de un servicio real. Las cifras de memoria son umbrales de ensayo heredados. No hay evidencia adicional sobre calidad, velocidad del modelo ni perfiles de expertos. Mantener el núcleo 4G y la evaluación privada separados.
+
+### Continuación propuesta · 4I en CPU
+
+1. Integrar el cliente sintético como hijo del supervisor con dobles. Probar cancelación durante una herramienta, plazo, pérdida de servicio, señales y limpieza del árbol y del relé. Verificar que un fallo impide el cierre y que la reanudación conserva solo etapas aceptadas.
+2. Probar un límite externo de reintentos consecutivos con errores persistentes y transitorios. Los contadores actuales se consolidan al terminar el proceso. Para cortar antes se necesita observación en curso. No confundir un reintento con un 401 confirmado. Versionar por separado cualquier cambio del protocolo.
+3. Preparar la normalización de inspecciones con muestras ficticias y probar exclusión mutua, propiedad efectiva del puerto y recuperación independiente ante caída del supervisor. Antes de inferencia presentar duración, límites y restauración y solicitar autorización nueva. Calificar solo tras restauración verificada y con revisión independiente.

@@ -174,3 +174,19 @@ ficheros privados. La verificación completa local y finish.py comprueban ademá
 huellas de la referencia y el juez privado. Un cambio de herramientas o del cliente
 puede invalidar la serie. Mantener el entorno de la serie hasta cerrar la evaluación.
 No se han medido inferencias ni se autoriza usar el modo de laboratorio real.
+
+## 4H · Ensayo CPU del cliente y de la política de ventana
+
+Desde este directorio, con los binarios y la calibración local de 4G disponibles, ejecutar en Linux con Bubblewrap y espacios de nombres habilitados.
+
+```bash
+python3 -B freeze.py
+nice -n 16 python3 -B -m unittest test_package test_launch test_supervise test_infrastructure
+nice -n 16 python3 -B client_rehearsal.py
+```
+
+El último comando exige el cliente congelado y solo usa la parte pública. Crea una copia desechable y una clave aleatoria por caso. El 18080 del proceso aislado conecta por el relé de 4G a un puerto efímero propio en loopback del host. El servidor sintético emite eventos SSE de Messages y solicita una escritura inocua en tests/probe.py. Comprueba contenido, confirmación tool_result, contadores y resultado final. En el segundo caso /health y /v1/models siguen sanos, pero Messages devuelve 401. El ensayo espera reintentos y cancelación a los ocho segundos con este cliente. Los recuentos pueden variar. El programa imprime solo agregados. No pasar claves, puertos ni rutas de producción.
+
+[infrastructure.py](infrastructure.py) contiene la política sin adaptador de host. [test_infrastructure.py](test_infrastructure.py) inyecta observaciones y fallos en memoria. Las rutas con ~ representan fuentes normalizadas. Un adaptador futuro deberá resolverlas, validar fuentes reales, identidad y propiedad antes de actuar, garantizar exclusión mutua, tomar muestras cada segundo, acotar cada llamada, gestionar señales y comprobar el cierre del hijo. La limpieza por propietario debe ser idempotente incluso tras una creación parcial. Un fallo de recuperación invalida la ventana. Nunca calificar antes de verificar la restauración.
+
+[Resultados agregados](../results/2026-12-31/batchtask-4h.json). Ambos ensayos son independientes. No hay un supervisor operativo para producción ni autorización de inferencia.
