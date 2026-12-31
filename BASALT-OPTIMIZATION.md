@@ -2,6 +2,10 @@
 
 ## Estado vigente · 31 de diciembre de 2026
 
+**Dictamen 4J. No se alcanza el objetivo conjunto.** Batchtask real superó 437/437 casos con 104,65 tokens/s en 18 min 31 s de intentos. En cvtask 4D las cuatro entregas pasaron 49/49 con 116,63 tokens/s ponderados y 6,5–8/10 tras revisión. Conservar Basalt 0.12.0 original. Producción restaurada y verificada. La autorización de una ventana queda consumida. Ver [agregados](scripts/basalt-lab/results/2026-12-31/batchtask-4j.json) y dictamen al final.
+
+## Historial de 4I
+
 **4I en CPU.** 38/38 pruebas y dos series completas de cinco ventanas sintéticas. Se interrumpió el cliente tras tres reintentos y se reanudó desde SQL con un fallo transitorio. [Resultados](scripts/basalt-lab/results/2026-12-31/batchtask-4i.json) y cierre al final. No hay evaluación de Mistral en Batchtask ni autorización GPU vigente.
 
 ## Historial de 4H
@@ -1006,3 +1010,60 @@ El cliente ejecutó una escritura de prueba o sleep 30 antes de la implementaci�
 1. Unir la recuperación independiente y el ensayo integrado. Provocar caída del supervisor mientras la herramienta y el relé siguen activos. Comprobar limpieza incluso sin finally del supervisor y exclusión entre dos intentos con una misma ruta privada.
 2. Inyectar dos y tres fallos transitorios consecutivos y respuestas lentas para medir falsos cortes. Mantener el límite fuera del lanzador congelado. Decidir con esos resultados si conservarlo.
 3. Preparar el procedimiento de una primera ventana de referencia con límites de duración y recuperación. Antes de inferencia solicitar autorización explícita nueva. Evaluar solo una entrega real cerrada tras verificar la restauración y conservar la revisión independiente de calidad.
+
+## 4J · Cierre experimental y dictamen · 31 de diciembre de 2026
+
+**Decisión.** Conservar Basalt 0.12.0, perfil original y generación especulativa automática con la configuración de producción. Ninguna variante ensayada demuestra a la vez 135–150 tokens/s, corrección funcional, calidad acreditada de al menos 9,5/10 y una reducción reproducible del tiempo de entrega. Es un resultado sobre las configuraciones probadas. No establece un límite físico del hardware.
+
+### 4J en CPU
+
+[Procedimiento y límites](scripts/basalt-lab/batchtask/README.md) y [resultados agregados](scripts/basalt-lab/results/2026-12-31/batchtask-4j.json). 41/41 pruebas en 34,698 s. Se verificaron el protocolo congelado y las huellas de 4I. En resilience.py el controlador terminó abruptamente con código 73 mientras el cliente ejecutaba una herramienta. El padre conservó el bloqueo, limpió hijo y relés y recuperó el servidor temporal en el mismo puerto. Solo quedó SQL aceptado y ningún proceso observado seguía vivo. Se trata de una prueba de recuperación con infraestructura simulada.
+
+| Fallo sintético en Messages | Duración | Resultado |
+|---|---:|---|
+| Dos 401 transitorios | 7,182 s | Recuperación y cierre |
+| Tres 401 transitorios con corte | 4,055 s | Cancelación, entrega incompleta |
+| Tres 401 transitorios sin corte por racha | 8,991 s | Recuperación y cierre |
+| Primera respuesta demorada 4 s | 9,163 s | Cierre sin reintentos |
+
+**Hipótesis descartada.** Tres reintentos por sí solos no distinguen un fallo persistente de uno transitorio. Se mantuvo la ruta congelada con sus límites temporales. Los resultados sintéticos no puntúan la entrega.
+
+### Única ventana real de referencia
+
+Autorización expresa para una ventana de 45 minutos más restauración. Se utilizó una unidad transitoria de usuario con recuperación adicional en ExecStopPost. La sesión directa no podía ejecutar sudo. Se comprobaron los permisos de la unidad y se ensayó su lanzamiento sin parada. El controlador [reference_window.py](scripts/basalt-lab/batchtask/reference_window.py) verificó servicio, imagen, contenedor, conexiones, montajes, contexto, autenticación y huellas. Se detuvo mistral.service y se creó un laboratorio temporal con la misma imagen por ID, copia de configuración, pesos de solo lectura y clave efímera. Un único cliente Claude Code 2.1.358 en Bubblewrap, Basalt 0.12.0, Mistral 5 Nano MXFP4, contexto 262144 y reserva 2048 MiB.
+
+| Etapa | Intento y controles | Herramientas | Privados superados |
+|---|---:|---:|---:|
+| SQL | 211,248 s | 32 | 96/96 |
+| C++ | 204,989 s | 44 | 96/96 |
+| TypeScript | 248,030 s | 41 | 98/98 |
+| Python e integración | 446,638 s | 42 | 147/147 |
+| Total | 1110,905 s | 159 | 437/437 |
+
+- Las cuatro etapas se aceptaron al primer intento. Cero errores de herramienta, reintentos API, compactaciones o eventos malformados registrados. Los controles públicos sumaron 4,425 s dentro de los intentos.
+- 112 solicitudes, 102 455 tokens de salida, 979,035 s estimados de generación y **104,65 tokens/s ponderados**. La tasa divide los tokens por la suma de tiempos reconstruidos desde las tasas por solicitud del motor. El prefill acumuló 107,3 s. TTFT mediano 0,4 s y máximo 15,0 s. Entrada máxima de 72 300 tokens. No equiparar estas peticiones con prefijos reutilizables a un barrido en frío.
+- Arranque hasta laboratorio listo 47,42 s. Hasta el fin del trabajo supervisado 1160,45 s. En 1159 muestras, mínimos de 2101 MiB de VRAM libre y 7199 MiB de RAM disponible. Ninguna muestra bajo los umbrales de parada. La ventana no demuestra estabilidad durante horas.
+- Indisponibilidad hasta restauración verificada 1207,86 s, incluidos unos 47,4 s de recuperación. Se retiró el laboratorio identificado por etiqueta e ID, se eliminó la clave temporal y se verificaron servicio activo y habilitado, mismo contenedor, imagen y configuración, puerto de laboratorio libre, rechazo sin credencial, contexto, modelo y respuesta aritmética. Sin cambios persistentes de producción. Autorización consumida.
+- Solo después de restaurar, finish.py validó el punto de control y las huellas y ejecutó la evaluación privada en CPU en 2,971 s de pared. No sumar esta cifra a los intentos como si incluyera arranque, restauración y revisión. Archivos locales bajo ~/basalt-batchtask-runs/20261231-153508-57ab0270.window. [scorecard.py](scripts/basalt-lab/batchtask/scorecard.py) reconstruye los agregados sin repetir la evaluación.
+
+### Calidad y sondas adicionales
+
+Inspección local con conocimiento de los resultados. winners.sql aplica el máximo antes del filtro inferior. sweep.cpp agrupa extremos iguales y ordena en O(N log N). summary.ts utiliza productos cruzados y redondeo entero con BigInt. report.py separa validación, selección SQLite y agregación. Cierra cada conexión y llama a cada ejecutable una vez por lote. tests/run.py incluye 19 métodos, referencias alternativas y escenarios aleatorios deterministas. tests/README.md explica ejecución, precisión y coste. Los tres auxiliares se usan realmente.
+
+En copias desechables aisladas, diez casos de 20 000 eventos con identificadores de trabajo distintos por caso, intento 999999, un millón de tokens por evento e intervalo [0,1) dieron los totales esperados en 2,53 s de pared. Un caso de 20 001 eventos se invalidó sin alterar el caso válido adyacente. No forman parte de los 437 casos.
+
+El control sin cambios pasó. Las pruebas propias fallaron ante 9 de 12 alteraciones individuales. Detectaron invertir el máximo de intento, excluir el final igual a hi, dos errores de unión o pico, dos errores de redondeo u orden, aceptar booleanos como enteros, omitir conflictos y suprimir el recorte inferior. No detectaron excluir exactamente 20 000 eventos, el intento 999999 o 1 000 000 de tokens. La implementación sin alterar sí los admite. No se modificaron el juez ni la entrega. Este análisis exploratorio no otorga por sí solo una nota de 9,5/10. Paquete anónimo local preparado para revisión independiente, sin trazas ni métricas.
+
+### Balance frente a los objetivos
+
+| Objetivo | Evidencia y decisión |
+|---|---|
+| 135–150 tokens/s | No alcanzado. Batchtask 104,65. Las cuatro ejecuciones de cvtask 4D suman 318 469 tokens en 2730,6 s de generación, 116,63 t/s. Las cargas son distintas. |
+| Corrección y calidad | 49/49 ocultos en las cuatro de 4D y 437/437 en Batchtask. La revisión estricta de cvtask dejó 6,5–8/10. No se acredita 9,5/10 sostenido. |
+| Tiempo hasta solución correcta | 18 min 31 s de intentos en Batchtask. Una referencia no demuestra mejora. En 4D el control tardó 1000,6 s de media y el reparto 1143,8 s. En v3 aumentó el tiempo total de cinco tareas pese a mejorar la tasa Python. |
+| Contexto largo | Contexto configurado intacto. A 152 110 tokens en frío se registraron 43,957 s en original y 44,930 y 45,406 s en A1 y B1. No hay mejora demostrada con la especialización. |
+| Recursos y estabilidad | Se respetaron los límites en esta ventana. Los mínimos de 4D muestran que la reserva configurada no garantiza memoria libre instantánea. Falta evidencia de sesiones prolongadas. |
+
+**Estimaciones, sin extrapolar a una mejora real.** En Batchtask, la generación representa aproximadamente el 88,1 % del tiempo de intentos. Llegar a 135 o 150 t/s exigiría aumentar la tasa un 29,0 % o un 43,3 %. Fijando longitud y demás costes, los intentos durarían unos 891 o 815 s. En cvtask 4D la mejora de tasa necesaria sería del 15,8 % o del 28,6 %. Eliminar todos los controles públicos de Batchtask ahorraría menos de cinco segundos y perdería protección funcional.
+
+**Prioridad si se retoma.** Primero, comparar tiempos hasta solución correcta con entradas y rúbrica idénticas y medir generación redundante sin restringir el razonamiento útil. Segundo, perfilar coste marginal de borradores y solapamiento CPU/GPU antes de otra modificación de kernels. Tercero, probar reutilización de prefijos y pasadas de prefill para contexto largo. No repetir perfiles iniciales por tecnología sin evidencia nueva. Ninguna mejora se adopta por velocidad aislada.

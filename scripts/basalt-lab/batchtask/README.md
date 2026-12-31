@@ -206,3 +206,34 @@ nice -n 16 python3 -B integrated.py
 La política de 4I corta al observar tres eventos api_retry consecutivos sin evento de asistente válido entre ellos. Los 401 se cuentan por separado en el servidor sintético. Se exige éxito tras un fallo transitorio. Se prueban SIGTERM al hijo, pérdida de salud inyectada y límite de cinco segundos mientras se observa la herramienta. Los demás escenarios disponen de 25 segundos por ventana. La verificación de huellas del hijo consume parte de ese tiempo. El muestreo de procesos Linux puede omitir procesos breves.
 
 [observations.py](observations.py) recibe datos ficticios de un contenedor en ejecución, con rutas normalizadas y propietarios de puertos aportados por el llamador. El bloqueo flock protege solo a participantes que utilicen el mismo archivo. Aquí se limita al directorio del ensayo. [test_integrated.py](test_integrated.py) incluye una prueba separada de recuperación del servidor HTTP temporal por el padre tras la salida abrupta del controlador. No hay acceso a Docker, servicios del sistema ni GPU. Ver [resultados](../results/2026-12-31/batchtask-4i.json).
+
+## 4J · Resiliencia y referencia real
+
+Para reproducir **solo las pruebas en CPU** desde este directorio, sin acceso a Docker ni servicios, ejecutar
+
+```bash
+python3 -B freeze.py
+nice -n 16 python3 -B -m unittest test_package test_launch test_supervise test_infrastructure test_integrated test_reference
+nice -n 16 python3 -B resilience.py
+```
+
+[resilience.py](resilience.py) separa la propiedad del hijo y el bloqueo de la ejecución del controlador. Cuando desaparece el controlador con una herramienta activa, el padre cancela el hijo, verifica los relés y el punto de control y restaura el servidor HTTP temporal. La calibración compara dos y tres rechazos transitorios, un control con tres rechazos sin límite por racha y una demora de cuatro segundos. El tercer rechazo puede preceder a una recuperación válida. No aplicar el corte de 4I al lanzamiento real.
+
+### Ventana de referencia
+
+[reference_window.py](reference_window.py) actúa sobre servicios reales. Usar únicamente con autorización explícita nueva y una ventana exclusiva por ejecución. El modo --check consulta Docker, systemd y los endpoints de salud y modelos sin generar texto. Verifica las huellas, reserva, contexto, montajes, puertos y ausencia de clientes. Confirmar previamente el permiso de la unidad de usuario para parar y arrancar mistral.service y que el equipo esté disponible. La exclusión depende del bloqueo y de no iniciar otras cargas durante la ventana.
+
+La invocación siguiente documenta el procedimiento de 4J. Ejecutarla desde batchtask solo con autorización. No reutilizar el identificador de otra ventana.
+
+```bash
+dir="$PWD"
+name="$(date +%Y%m%d-%H%M%S)-$(python3 -c 'import secrets;print(secrets.token_hex(4))').window"
+systemd-run --user --unit="basalt-4j-${name%.window}" --working-directory="$dir" \
+  --property=RuntimeMaxSec=2720 --property=TimeoutStopSec=360 \
+  --property="ExecStopPost=/usr/bin/python3 -B $dir/reference_window.py --recover $name" \
+  /usr/bin/python3 -B "$dir/reference_window.py" --authorised-window "$name"
+```
+
+El reloj de 2700 s comienza antes de parar producción. Se presupuestan aparte cancelación y restauración. El límite de la unidad es un respaldo. Vigilar la unidad y consultar solo contadores agregados. Si es necesario cancelar, parar la unidad transitoria con systemctl --user stop. Su salida normal y ExecStopPost intentan la recuperación. Si falla, comprobar primero la identidad del laboratorio mediante su etiqueta batchtask.window, la disponibilidad de memoria y el estado del servicio. No borrar por nombre. El modo --recover con el mismo identificador reintenta la recuperación de una ventana armada sin restauración verificada. No abrir otra ventana. La recuperación no cubre la pérdida del sistema ni del gestor de usuario.
+
+Los archivos locales quedan en ~/basalt-batchtask-runs/$name con permisos privados. Antes de evaluar, comprobar restauración verificada, misma identidad, ausencia del laboratorio y cierre completo. Solo entonces ejecutar finish.py sobre el subdirectorio run una vez y scorecard.py sobre la ventana. Si quedó incompleta, omitir finish.py. Mantener fuera del repositorio entregas, intentos originales y archivos de control. El cálculo de generación suma tokens y divide por la suma de tiempos estimados a partir de las tasas redondeadas del motor. El tiempo de pared de intentos excluye la carga y la restauración.

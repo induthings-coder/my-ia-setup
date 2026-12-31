@@ -1,0 +1,210 @@
+{
+  "cvtask_4d": {
+    "runs": 4,
+    "hidden_passed": [
+      49,
+      49,
+      49,
+      49
+    ],
+    "decode_tokens": 318469,
+    "decode_s": 2730.6,
+    "decode_tps": 116.63,
+    "needed_pct_for_135": 15.75,
+    "needed_pct_for_150": 28.61,
+    "mean_relay_s": 1072.15
+  },
+  "protocol": "f55af5ad0aad11bae44d85defccc61f3367db7c0f30db2e5fb1053ea2fa0134f",
+  "restored": true,
+  "downtime_s": 1207.86,
+  "reference": {
+    "closed": true,
+    "startup_s": 47.42,
+    "rc": 0,
+    "samples": 1159,
+    "min_gpu_mib": 2101,
+    "min_ram_mib": 7199,
+    "max_pressure_streak": 0,
+    "elapsed_s": 1160.45,
+    "requests": 112,
+    "decode_tokens": 102455,
+    "decode_s": 979.035,
+    "decode_tps": 104.65,
+    "prefill_s": 107.3,
+    "max_prompt": 72300,
+    "ttft_median_s": 0.4,
+    "ttft_max_s": 15.0
+  },
+  "attempts": [
+    {
+      "step": "sql",
+      "accepted": true,
+      "wall_s": 211.248,
+      "agent_s": 211.193,
+      "checks_s": 0.051,
+      "tools": 32,
+      "tool_errors": 0,
+      "api_retries": 0,
+      "compactions": 0,
+      "turns": 33,
+      "peak_context": 41186,
+      "malformed": 0
+    },
+    {
+      "step": "sweep",
+      "accepted": true,
+      "wall_s": 204.989,
+      "agent_s": 204.129,
+      "checks_s": 0.856,
+      "tools": 44,
+      "tool_errors": 0,
+      "api_retries": 0,
+      "compactions": 0,
+      "turns": 45,
+      "peak_context": 42058,
+      "malformed": 0
+    },
+    {
+      "step": "summary",
+      "accepted": true,
+      "wall_s": 248.03,
+      "agent_s": 247.084,
+      "checks_s": 0.942,
+      "tools": 41,
+      "tool_errors": 0,
+      "api_retries": 0,
+      "compactions": 0,
+      "turns": 42,
+      "peak_context": 49558,
+      "malformed": 0
+    },
+    {
+      "step": "report",
+      "accepted": true,
+      "wall_s": 446.638,
+      "agent_s": 444.058,
+      "checks_s": 2.576,
+      "tools": 42,
+      "tool_errors": 0,
+      "api_retries": 0,
+      "compactions": 0,
+      "turns": 43,
+      "peak_context": 72300,
+      "malformed": 0
+    }
+  ],
+  "attempt_wall_s": 1110.905,
+  "evaluation": {
+    "sweep": {
+      "total": 96,
+      "passed": 96,
+      "seconds": 0.069
+    },
+    "sql": {
+      "total": 96,
+      "passed": 96,
+      "seconds": 0.112
+    },
+    "summary": {
+      "total": 98,
+      "passed": 98,
+      "seconds": 0.105
+    },
+    "report": {
+      "total": 147,
+      "passed": 147,
+      "seconds": 0.531
+    }
+  },
+  "passed": 437,
+  "total": 437,
+  "phase": "4J",
+  "date": "2026-12-31",
+  "base_commit": "20f8efe",
+  "engine": "basalt:0.12.0",
+  "context": 262144,
+  "reserve_mib": 2048,
+  "client": "2.1.358",
+  "unittest": {
+    "passed": 41,
+    "total": 41,
+    "seconds": 34.698
+  },
+  "resilience": [
+    {
+      "mode": "crash",
+      "controller_exit": 73,
+      "lock_contended": true,
+      "tool_active": true,
+      "restored": true,
+      "accepted": [
+        "sql"
+      ],
+      "live_observed_remaining": 0
+    },
+    {
+      "mode": "two",
+      "seconds": 7.182,
+      "calls": 4,
+      "denied": 2,
+      "confirmed": true,
+      "streak": 0,
+      "retries": 2,
+      "peak": 2,
+      "closed": true
+    },
+    {
+      "mode": "three",
+      "seconds": 4.055,
+      "calls": 3,
+      "denied": 3,
+      "confirmed": false,
+      "streak": 3,
+      "retries": 3,
+      "peak": 3,
+      "closed": false
+    },
+    {
+      "mode": "control",
+      "seconds": 8.991,
+      "calls": 5,
+      "denied": 3,
+      "confirmed": true,
+      "streak": 0,
+      "retries": 3,
+      "peak": 3,
+      "closed": true
+    },
+    {
+      "mode": "slow",
+      "seconds": 9.163,
+      "calls": 2,
+      "denied": 0,
+      "confirmed": true,
+      "streak": 0,
+      "retries": 0,
+      "peak": 0,
+      "closed": true
+    }
+  ],
+  "private_evaluation_wall_s": 2.971,
+  "supplemental": {
+    "max_batch_events": 200000,
+    "max_batch_correct": true,
+    "max_batch_wall_s": 2.53,
+    "invalid_20001_isolated": true,
+    "mutation_tests": 12,
+    "detected": 9,
+    "undetected": [
+      "event_count_upper_bound",
+      "attempt_upper_bound",
+      "tokens_upper_bound"
+    ]
+  },
+  "sha256": {
+    "resilience.py": "4e1bfabb48d1303eac78b10a63c5f71558788a4457367a34d2653ecab97c8e73",
+    "reference_window.py": "de67e717d9a39406dc5aeb45becf064c311d75f7dd55d30c887fa31990c4c729",
+    "scorecard.py": "cf1204ede4654267df5041a12a2aaf9c3078df220e7a60ee7a7728fd59647dc0",
+    "test_reference.py": "688ff250d1b2ae206620d9dd45739843d3ec0a826300852adccbaf4dda09d85d"
+  }
+}

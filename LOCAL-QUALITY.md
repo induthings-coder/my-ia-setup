@@ -1,5 +1,7 @@
 # Local AI quality program
 
+**2026-12-31 · Basalt 0.12.0.** [Batchtask reference](scripts/basalt-lab/results/2026-12-31/batchtask-4j.json) passed 437/437 private checks in one real run with 1110.905 s of agent attempts including public checks and 104.65 decode tokens/s. The four cvtask 4D submissions all passed 49/49, but the stricter [4G review](BASALT-OPTIMIZATION.md) yielded 6.5–8/10. Keep historical grades separate. The combined speed and quality target remains unmet.
+
 Goal set by the user on 2026-11-29: a local AI that handles repo analysis, document and diagram
 generation (e.g. an interactive HTML architecture diagram) and programming, at a quality close to
 Opus 5.5, **with the current hardware**. Buying RAM, a GPU or other chips is ruled out.
