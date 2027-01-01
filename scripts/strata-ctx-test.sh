@@ -14,7 +14,7 @@ docker rm -f $NAME >/dev/null 2>&1
 docker run -d --name $NAME --gpus all -p 127.0.0.1:8080:8080 --ulimit memlock=-1:-1 --shm-size 2g \
   -v ~/strata-poc/data:/data -v ~/strata-poc/models/IQ3_XXS:/models:ro --env-file ~/strata-poc/strata.env \
   -e FAMILY=qwen -e MODEL=IQ3_XXS -e MODEL_PATH=/models -e CONTEXT=$CTX -e PARALLEL=$PAR -e VISION=cpu \
-  -e TUNE=skip -e PRESET=ctxtest strata:sm120-vision >/dev/null
+  -e TUNE=skip -e PRESET=ctxtest strata:0.2.48-cuda13 >/dev/null
 t0=$(date +%s)
 until docker logs $NAME 2>&1 | grep -q "Strata is serving"; do
   sleep 5
